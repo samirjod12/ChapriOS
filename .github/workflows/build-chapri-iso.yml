@@ -88,11 +88,34 @@ jobs:
           cp distro/build/*.iso out/
           cp distro/build/*.deb out/
           cp distro/virtualbox/chapri-os-vbox.sh out/
+          for iso in out/*.iso; do
+            SIZE=$(stat -c%s "$iso")
+            echo "ISO size: ${SIZE} bytes"
+            if [ "${SIZE}" -gt 2040109465 ]; then
+              split -b 1900M "$iso" "${iso}.part-"
+              rm -f "$iso"
+            fi
+          done
           cd out && sha256sum * > SHA256SUMS.txt
+          ls -lh
 
-      - name: Upload Chapri OS ISO, .deb & VirtualBox Script
+      - name: Publish Chapri OS ISO & .deb to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEBIAN_CODENAME: ${{ github.event.inputs.debian_codename || 'trixie' }}
+        run: |
+          TAG="chapri-os-build-${{ github.run_number }}"
+          gh release create "${TAG}" out/* \
+            --title "Chapri OS 1.0 (${DEBIAN_CODENAME}) — Build #${{ github.run_number }}" \
+            --notes "Compiled bootable Debian ISO, native .deb desktop package, VirtualBox setup script, and SHA-256 checksums."
+
+      - name: Upload Lightweight Package & Scripts (Optional Artifact)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: chapri-os-debian-amd64-release
-          path: out/
-          retention-days: 30
+          name: chapri-os-deb-and-vbox
+          path: |
+            out/*.deb
+            out/*.sh
+            out/SHA256SUMS.txt
+          retention-days: 7
