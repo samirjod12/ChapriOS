@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Chapri OS
+Description=Chapri OS Monochrome Debian Boot Splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/chapri-os
+ScriptFile=/usr/share/plymouth/themes/chapri-os/chapri-os.script

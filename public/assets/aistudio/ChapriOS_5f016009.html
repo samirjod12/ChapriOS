@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AETHER OS PRO // Executive Workstation Environment</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        surface: {
+                            950: '#08090a',
+                            900: '#0e1012',
+                            850: '#14171a',
+                            800: '#1d2126',
+                            700: '#262b31',
+                        },
+                        accent: {
+                            DEFAULT: 'var(--accent-primary)',
+                            muted: 'var(--accent-muted)',
+                            border: 'var(--accent-border)',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            /* Default: Platinum Silver */
+            --accent-primary: #e4e7eb;
+            --accent-secondary: #9aa5b1;
+            --accent-muted: rgba(228, 231, 235, 0.08);
+            --accent-border: rgba(228, 231, 235, 0.24);
+            --surface-opacity: 0.92;
+            --surface-blur: 12px;
+        }
+
+        /* Restrained Monochrome & Steel Palettes */
+        [data-theme="slate"] {
+            --accent-primary: #cbd5e1;
+            --accent-secondary: #64748b;
+            --accent-muted: rgba(148, 163, 184, 0.10);
+            --accent-border: rgba(148, 163, 184, 0.28);
+        }
+
+        [data-theme="gunmetal"] {
+            --accent-primary: #b8c4d0;
+            --accent-secondary: #52606d;
+            --accent-muted: rgba(130, 148, 166, 0.11);
+            --accent-border: rgba(130, 148, 166, 0.28);
+        }
+
+        [data-theme="titanium"] {
+            --accent-primary: #d6d3d1;
+            --accent-secondary: #78716c;
+            --accent-muted: rgba(214, 211, 209, 0.09);
+            --accent-border: rgba(214, 211, 209, 0.25);
+        }
+
+        /* High Contrast Mode */
+        [data-contrast="high"] {
+            --surface-opacity: 0.98;
+        }
+
+        * {
+            user-select: none;
+            box-sizing: border-box;
+        }
+
+        input, textarea, .selectable {
+            user-select: text;
+        }
+
+        body {
+            background-color: #08090a;
+            color: #e4e7eb;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Architectural Monochrome Wallpapers */
+        .wallpaper-obsidian-matte {
+            background-color: #08090a;
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.035) 0%, transparent 60%),
+                linear-gradient(180deg, #0b0c0e 0%, #070809 100%);
+        }
+
+        .wallpaper-carbon-grid {
+            background-color: #08090a;
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+                radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.03) 0%, transparent 65%);
+            background-size: 48px 48px, 48px 48px, 100% 100%;
+        }
+
+        .wallpaper-slate-gradient {
+            background-color: #0a0c0e;
+            background-image: 
+                linear-gradient(135deg, #121519 0%, #090a0c 52%, #0d1013 100%);
+        }
+
+        /* Matte Architectural Surfaces */
+        .matte-panel {
+            background: rgba(14, 16, 18, var(--surface-opacity));
+            backdrop-filter: blur(var(--surface-blur));
+            -webkit-backdrop-filter: blur(var(--surface-blur));
+            border: 1px solid #262b31;
+        }
+
+        .matte-window {
+            background: rgba(14, 16, 18, calc(var(--surface-opacity) + 0.04));
+            backdrop-filter: blur(var(--surface-blur));
+            -webkit-backdrop-filter: blur(var(--surface-blur));
+            border: 1px solid #262b31;
+            box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.85);
+            transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease, border-color 0.16s ease;
+        }
+
+        .matte-window.active-window {
+            border-color: #383f47;
+            box-shadow: 0 24px 64px -10px rgba(0, 0, 0, 0.94), 0 0 0 1px rgba(255, 255, 255, 0.04);
+        }
+
+        .matte-window.minimized {
+            transform: scale(0.92) translateY(28px);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .matte-window.maximized {
+            top: 34px !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: calc(100vh - 96px) !important;
+            border-radius: 0 !important;
+            border-left: 0 !important;
+            border-right: 0 !important;
+        }
+
+        /* Minimalist Scrollbar */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #262b31;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3e4650;
+        }
+
+        /* Dock Subtle Lift */
+        .dock-item {
+            transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .dock-item:hover {
+            transform: translateY(-3px);
+        }
+
+        /* Display Brightness Filter */
+        #brightness-overlay {
+            pointer-events: none;
+            background: #000;
+            transition: opacity 0.15s ease;
+        }
+    </style>
+</head>
+<body class="wallpaper-obsidian-matte relative overflow-hidden">
+
+    <!-- Display Brightness Overlay -->
+    <div id="brightness-overlay" class="fixed inset-0 z-[9999] opacity-0"></div>
+
+    <!-- TOP STATUS BAR -->
+    <header class="fixed top-0 left-0 right-0 h-[34px] bg-[#0a0b0d]/95 backdrop-blur-md border-b border-[#262b31] z-[900] px-3.5 flex items-center justify-between text-[11px] font-medium text-zinc-400">
+        <!-- Left: Brand & Active Window -->
+        <div class="flex items-center space-x-3">
+            <button onclick="toggleStartMenu()" class="flex items-center space-x-2 text-zinc-200 hover:text-white transition-colors">
+                <svg class="w-3.5 h-3.5 text-[var(--accent-primary)]" viewBox="0 0 16 16" fill="none">
+                    <rect x="2" y="2" width="5" height="5" stroke="currentColor" stroke-width="1.5"/>
+                    <rect x="9" y="2" width="5" height="5" stroke="currentColor" stroke-width="1.5"/>
+                    <rect x="2" y="9" width="5" height="5" stroke="currentColor" stroke-width="1.5"/>
+                    <rect x="9" y="9" width="5" height="5" fill="currentColor"/>
+                </svg>
+                <span class="font-mono font-semibold tracking-wider text-zinc-100">AETHER OS <span class="text-zinc-500 font-normal">PRO</span></span>
+            </button>
+
+            <span class="text-[#262b31]">|</span>
+            <span id="topbar-active-app" class="text-zinc-200 font-medium truncate max-w-[160px] sm:max-w-xs">Workstation</span>
+
+            <nav class="hidden md:flex items-center space-x-3 text-zinc-500 pl-2">
+                <button onclick="openApp('files')" class="hover:text-zinc-200 transition-colors">Explorer</button>
+                <button onclick="openApp('terminal')" class="hover:text-zinc-200 transition-colors">Terminal</button>
+                <button onclick="openApp('monitor')" class="hover:text-zinc-200 transition-colors">Telemetry</button>
+                <button onclick="openApp('notes')" class="hover:text-zinc-200 transition-colors">Notes</button>
+            </nav>
+        </div>
+
+        <!-- Right: Telemetry, Quick Settings, Lock & Clock -->
+        <div class="flex items-center space-x-2">
+            <!-- Monochrome CPU/RAM Readout -->
+            <button onclick="openApp('monitor')" title="System Monitor" class="hidden sm:flex items-center space-x-2 px-2 py-0.5 rounded bg-[#14171a] hover:bg-[#1d2126] border border-[#262b31] font-mono text-[10px] text-zinc-300 transition-colors">
+                <span>CPU <strong id="topbar-cpu" class="font-semibold text-white">14%</strong></span>
+                <span class="text-[#262b31]">|</span>
+                <span>MEM <strong id="topbar-ram" class="font-semibold text-white">6.2G</strong></span>
+            </button>
+
+            <!-- Quick Settings Trigger -->
+            <button id="control-center-btn" onclick="toggleControlCenter(event)" title="System Controls" class="flex items-center space-x-2 px-2 py-1 rounded hover:bg-[#1d2126] text-zinc-300 transition-colors">
+                <i data-lucide="wifi" id="tray-wifi-icon" class="w-3.5 h-3.5"></i>
+                <i data-lucide="bluetooth" id="tray-bt-icon" class="w-3.5 h-3.5"></i>
+                <i data-lucide="volume-2" id="tray-vol-icon" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <!-- Lock Workstation Trigger -->
+            <button onclick="triggerLockScreen()" title="Lock Workstation" class="p-1 rounded hover:bg-[#1d2126] text-zinc-400 hover:text-zinc-100 transition-colors">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <span class="text-[#262b31]">|</span>
+
+            <!-- Live Clock & Date -->
+            <div class="font-mono text-[11px] text-zinc-300 flex items-center space-x-2">
+                <span id="clock-date" class="hidden md:inline text-zinc-500">Thu Dec 10</span>
+                <span id="clock-time" class="font-medium text-zinc-100">10:07 PM</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- DESKTOP WORKSPACE -->
+    <main id="desktop-area" class="fixed inset-0 pt-12 pb-20 px-4 z-10 overflow-hidden" oncontextmenu="handleDesktopContextMenu(event)">
+        <!-- Desktop Icons Container -->
+        <div id="desktop-icons-container" class="flex flex-col flex-wrap gap-2.5 w-fit max-h-[calc(100vh-140px)]"></div>
+
+        <!-- Window Layer -->
+        <div id="windows-container" class="absolute inset-0 pointer-events-none"></div>
+    </main>
+
+    <!-- APPLICATION LAUNCHER POPOVER -->
+    <div id="start-menu" class="fixed bottom-[70px] left-1/2 -translate-x-1/2 w-[92vw] max-w-[480px] matte-panel rounded-xl p-4 z-[950] shadow-2xl hidden">
+        <div class="relative mb-3.5">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="start-search-input" type="text" placeholder="Filter applications or utilities..." 
+                class="w-full bg-[#08090a] border border-[#262b31] focus:border-zinc-500 rounded-lg py-2 pl-9 pr-3 text-xs text-zinc-100 placeholder-zinc-600 outline-none transition-colors"
+                oninput="filterLauncherApps(this.value)">
+        </div>
+
+        <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-500 mb-2 px-1">Workstation Suite</div>
+        <div id="launcher-apps-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-3.5"></div>
+
+        <div class="pt-3 border-t border-[#262b31] flex items-center justify-between text-[11px] text-zinc-400">
+            <div class="flex items-center space-x-2.5">
+                <div class="w-6 h-6 rounded bg-[#1d2126] border border-[#262b31] flex items-center justify-center font-mono text-[10px] font-semibold text-zinc-200">
+                    EX
+                </div>
+                <div>
+                    <div class="text-zinc-200 font-medium leading-none">exec_admin</div>
+                    <div class="text-[10px] font-mono text-zinc-500 mt-0.5">WORKSTATION-01 // VERIFIED</div>
+                </div>
+            </div>
+            <div class="flex items-center space-x-1">
+                <button onclick="openApp('settings'); toggleStartMenu(false);" class="px-2.5 py-1.5 rounded hover:bg-[#1d2126] text-zinc-300 text-[11px] flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="sliders" class="w-3.5 h-3.5"></i> Preferences
+                </button>
+                <button onclick="triggerLockScreen()" class="px-2.5 py-1.5 rounded hover:bg-[#1d2126] text-zinc-300 text-[11px] flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="power" class="w-3.5 h-3.5"></i> Lock
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- QUICK SETTINGS POPOVER -->
+    <div id="control-center" class="fixed top-[42px] right-3.5 w-76 matte-panel rounded-xl p-3.5 z-[950] shadow-2xl hidden">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-[#262b31]">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-zinc-400">System Controls</span>
+            <span class="text-[10px] font-mono text-zinc-500">KERNEL 6.8-PRO</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-3.5">
+            <button id="cc-wifi-btn" onclick="toggleQuickSetting('wifi')" class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#1d2126] border border-zinc-600/60 text-left transition-colors">
+                <i data-lucide="wifi" class="w-4 h-4 text-zinc-100 shrink-0"></i>
+                <div class="overflow-hidden">
+                    <div class="text-[11px] font-medium text-zinc-100 truncate">Network</div>
+                    <div id="cc-wifi-sub" class="text-[10px] font-mono text-zinc-400 truncate">Corp_Secure_5G</div>
+                </div>
+            </button>
+
+            <button id="cc-bt-btn" onclick="toggleQuickSetting('bt')" class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#1d2126] border border-zinc-600/60 text-left transition-colors">
+                <i data-lucide="bluetooth" class="w-4 h-4 text-zinc-100 shrink-0"></i>
+                <div class="overflow-hidden">
+                    <div class="text-[11px] font-medium text-zinc-100 truncate">Bluetooth</div>
+                    <div id="cc-bt-sub" class="text-[10px] font-mono text-zinc-400 truncate">Enabled</div>
+                </div>
+            </button>
+
+            <button onclick="cycleTheme()" class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#14171a] hover:bg-[#1d2126] border border-[#262b31] text-left transition-colors">
+                <i data-lucide="contrast" class="w-4 h-4 text-zinc-300 shrink-0"></i>
+                <div class="overflow-hidden">
+                    <div class="text-[11px] font-medium text-zinc-200 truncate">Tone</div>
+                    <div id="cc-theme-sub" class="text-[10px] font-mono text-zinc-400 truncate">Platinum</div>
+                </div>
+            </button>
+
+            <button onclick="cycleWallpaper()" class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#14171a] hover:bg-[#1d2126] border border-[#262b31] text-left transition-colors">
+                <i data-lucide="layers" class="w-4 h-4 text-zinc-300 shrink-0"></i>
+                <div class="overflow-hidden">
+                    <div class="text-[11px] font-medium text-zinc-200 truncate">Backdrop</div>
+                    <div id="cc-wp-sub" class="text-[10px] font-mono text-zinc-400 truncate">Obsidian</div>
+                </div>
+            </button>
+        </div>
+
+        <div class="space-y-3 bg-[#08090a] p-2.5 rounded-lg border border-[#262b31]">
+            <div>
+                <div class="flex justify-between text-[10px] text-zinc-400 mb-1">
+                    <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3 h-3"></i> Luminance</span>
+                    <span id="brightness-val" class="font-mono text-zinc-200">100%</span>
+                </div>
+                <input type="range" min="35" max="100" value="100" oninput="setBrightness(this.value)" class="w-full accent-zinc-200 h-1 bg-[#262b31] rounded cursor-pointer">
+            </div>
+            <div>
+                <div class="flex justify-between text-[10px] text-zinc-400 mb-1">
+                    <span class="flex items-center gap-1.5"><i data-lucide="volume-2" class="w-3 h-3"></i> Output Gain</span>
+                    <span id="volume-val" class="font-mono text-zinc-200">75%</span>
+                </div>
+                <input type="range" min="0" max="100" value="75" oninput="setVolume(this.value)" class="w-full accent-zinc-200 h-1 bg-[#262b31] rounded cursor-pointer">
+            </div>
+        </div>
+    </div>
+
+    <!-- DESKTOP CONTEXT MENU -->
+    <div id="desktop-context-menu" class="fixed w-48 matte-panel rounded-lg py-1 z-[960] shadow-2xl hidden text-[11px]">
+        <button onclick="openApp('terminal'); hideContextMenu()" class="w-full px-3 py-1.5 text-left hover:bg-[#1d2126] flex items-center gap-2.5 text-zinc-200">
+            <i data-lucide="terminal" class="w-3.5 h-3.5 text-zinc-400"></i> Open Terminal
+        </button>
+        <button onclick="openApp('files'); hideContextMenu()" class="w-full px-3 py-1.5 text-left hover:bg-[#1d2126] flex items-center gap-2.5 text-zinc-200">
+            <i data-lucide="folder" class="w-3.5 h-3.5 text-zinc-400"></i> Browse Workspace
+        </button>
+        <button onclick="openApp('notes'); hideContextMenu()" class="w-full px-3 py-1.5 text-left hover:bg-[#1d2126] flex items-center gap-2.5 text-zinc-200">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-zinc-400"></i> New Note Buffer
+        </button>
+        <div class="my-1 border-t border-[#262b31]"></div>
+        <button onclick="cycleWallpaper(); hideContextMenu()" class="w-full px-3 py-1.5 text-left hover:bg-[#1d2126] flex items-center gap-2.5 text-zinc-200">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-zinc-400"></i> Cycle Backdrop
+        </button>
+        <button onclick="openApp('settings'); hideContextMenu()" class="w-full px-3 py-1.5 text-left hover:bg-[#1d2126] flex items-center gap-2.5 text-zinc-200">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 text-zinc-400"></i> System Preferences
+        </button>
+    </div>
+
+    <!-- FLOATING MINIMALIST DOCK -->
+    <footer class="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-[900] max-w-[96vw]">
+        <div class="matte-panel rounded-xl px-2 py-1.5 flex items-center space-x-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.88)]">
+            <!-- Launcher Trigger -->
+            <button onclick="toggleStartMenu()" title="Application Launcher" class="dock-item w-10 h-10 rounded-lg bg-[#14171a] hover:bg-[#1d2126] border border-[#262b31] flex items-center justify-center text-zinc-200">
+                <i data-lucide="grid" class="w-4 h-4"></i>
+            </button>
+
+            <div class="h-6 w-[1px] bg-[#262b31] mx-0.5"></div>
+
+            <!-- Dock App Buttons -->
+            <div id="dock-apps-container" class="flex items-center space-x-1.5"></div>
+        </div>
+    </footer>
+
+    <!-- LOCK SCREEN OVERLAY -->
+    <div id="lock-screen" class="fixed inset-0 z-[9900] bg-[#08090a]/95 backdrop-blur-xl hidden flex-col items-center justify-center text-center p-6">
+        <div class="mb-8">
+            <div id="lock-time" class="text-6xl font-mono font-light tracking-tight text-zinc-100 mb-1.5">22:07</div>
+            <div id="lock-date" class="text-xs font-mono text-zinc-500 uppercase tracking-widest">Thursday, December 10</div>
+        </div>
+        <div class="matte-panel p-6 rounded-xl w-full max-w-xs flex flex-col items-center">
+            <div class="w-12 h-12 rounded-lg bg-[#14171a] border border-[#262b31] flex items-center justify-center font-mono text-sm font-semibold text-zinc-200 mb-3">
+                EX
+            </div>
+            <div class="text-sm font-semibold text-zinc-100">exec_admin</div>
+            <div class="text-[11px] font-mono text-zinc-500 mb-5">WORKSTATION LOCKED</div>
+            <button onclick="unlockScreen()" class="w-full py-2 px-4 rounded-lg bg-zinc-100 hover:bg-white text-[#08090a] font-medium text-xs transition-colors">
+                Unlock Session
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // AETHER OS PRO CONFIGURATION & STATE
+        // ==========================================
+        const APPS = [
+            {
+                id: 'files',
+                name: 'File Explorer',
+                icon: 'folder',
+                defaultWidth: 680,
+                defaultHeight: 430,
+                defaultX: 140,
+                defaultY: 75
+            },
+            {
+                id: 'terminal',
+                name: 'Terminal',
+                icon: 'terminal',
+                defaultWidth: 610,
+                defaultHeight: 410,
+                defaultX: 56,
+                defaultY: 58
+            },
+            {
+                id: 'monitor',
+                name: 'System Monitor',
+                icon: 'activity',
+                defaultWidth: 600,
+                defaultHeight: 440,
+                defaultX: 690,
+                defaultY: 82
+            },
+            {
+                id: 'notes',
+                name: 'Workspace Notes',
+                icon: 'file-text',
+                defaultWidth: 600,
+                defaultHeight: 420,
+                defaultX: 210,
+                defaultY: 110
+            },
+            {
+                id: 'settings',
+                name: 'Preferences',
+                icon: 'sliders',
+                defaultWidth: 540,
+                defaultHeight: 410,
+                defaultX: 270,
+                defaultY: 95
+            }
+        ];
+
+        const THEMES = [
+            { id: 'obsidian', name: 'Platinum Silver', swatch: '#e4e7eb' },
+            { id: 'slate', name: 'Cool Slate', swatch: '#94a3b8' },
+            { id: 'gunmetal', name: 'Gunmetal Steel', swatch: '#8294a6' },
+            { id: 'titanium', name: 'Warm Titanium', swatch: '#d6d3d1' }
+        ];
+
+        const WALLPAPERS = [
+            { id: 'wallpaper-obsidian-matte', short: 'Obsidian', name: 'Obsidian Matte' },
+            { id: 'wallpaper-carbon-grid', short: 'Carbon', name: 'Carbon Architectural Grid' },
+            { id: 'wallpaper-slate-gradient', short: 'Slate', name: 'Brushed Slate Gradient' }
+        ];
+
+        let state = {
+            openWindows: {},
+            highestZ: 100,
+            activeAppId: null,
+            currentTheme: 'obsidian',
+            currentWallpaperIdx: 0,
+            highContrast: false,
+            quickSettings: {
+                wifi: true,
+                bt: true,
+                brightness: 100,
+                volume: 75
+            },
+            processes: [
+                { pid: 1012, name: 'aether_compositor', user: 'root', cpu: 4.2, mem: '1.42 GB' },
+                { pid: 1148, name: 'workstation_daemon', user: 'root', cpu: 2.8, mem: '890 MB' },
+                { pid: 1304, name: 'zero_trust_tunnel', user: 'sys', cpu: 1.4, mem: '310 MB' },
+                { pid: 1492, name: 'storage_indexer', user: 'sys', cpu: 0.9, mem: '420 MB' },
+                { pid: 1820, name: 'audit_logger', user: 'root', cpu: 0.3, mem: '128 MB' }
+            ],
+            processSortAsc: false,
+            noteContent: `# Executive Architecture & Operations Brief\n\n## Q4 Infrastructure Milestones\n- Finalize zero-trust enclave migration across primary clusters.\n- Audit telemetry retention policies and cold-storage encryption.\n- Review latency benchmarks for core routing daemons.\n\n## Notes\nAll production nodes operating within nominal thermal and memory thresholds.\n`,
+            currentFolder: 'Workspace',
+            selectedFileIdx: 0
+        };
+
+        const VIRTUAL_FS = {
+            'Workspace': [
+                { name: 'Architecture_Spec_v4.md', type: 'Markdown', size: '14.2 KB', modified: '2026-12-10 09:30', content: '# Core System Architecture v4.0\n\n1. Microkernel isolation with deterministic scheduling.\n2. Hardware-backed cryptographic key storage.\n3. Sub-millisecond IPC message bus across workstation daemons.' },
+                { name: 'cluster_topology.yaml', type: 'YAML', size: '3.8 KB', modified: '2026-12-09 17:15', content: 'cluster:\n  region: global-core-01\n  nodes: 32\n  failover: automatic\n  encryption: AES-256-GCM' },
+                { name: 'router_core.rs', type: 'Rust Source', size: '22.4 KB', modified: '2026-12-08 14:42', content: 'pub struct PacketFrame {\n    pub sequence: u64,\n    pub payload_len: usize,\n}\n\nimpl PacketFrame {\n    pub fn validate(&self) -> bool {\n        self.payload_len <= 65535\n    }\n}' },
+                { name: 'deployment_manifest.json', type: 'JSON', size: '5.1 KB', modified: '2026-12-07 11:05', content: '{\n  "release": "2026.12.1",\n  "signed_by": "exec_admin",\n  "integrity_verified": true\n}' }
+            ],
+            'Documents': [
+                { name: 'Executive_Summary_Q4.txt', type: 'Document', size: '48.0 KB', modified: '2026-12-06 16:20', content: 'CONFIDENTIAL // INTERNAL DISTRIBUTION ONLY\n\nOperational uptime reached 99.998% across all Tier-1 facilities during Q4.' },
+                { name: 'Compliance_Checklist.md', type: 'Markdown', size: '9.6 KB', modified: '2026-12-04 10:12', content: '- [x] SOC2 Type II Telemetry Controls\n- [x] Hardware Security Module Rotation\n- [x] Endpoint Access Verification' }
+            ],
+            'Reports': [
+                { name: 'Latency_Benchmark_Dec.csv', type: 'CSV Data', size: '112.4 KB', modified: '2026-12-10 08:00', content: 'node_id,p50_ms,p99_ms,throughput_gbps\nnode-01,0.42,1.18,9.84\nnode-02,0.39,1.12,9.91\nnode-03,0.44,1.21,9.79' },
+                { name: 'Security_Audit_Log.log', type: 'Log File', size: '64.2 KB', modified: '2026-12-09 23:59', content: '[23:55:01] AUDIT: Session verified for exec_admin\n[23:58:14] AUDIT: Firewall ruleset hash confirmed' }
+            ],
+            'Archive': [
+                { name: '2025_Baseline_Config.tar', type: 'Archive', size: '18.4 MB', modified: '2026-01-15 09:00', content: '[Binary Archive: 2025_Baseline_Config.tar]\nContains 42 archived configuration snapshots.' }
+            ],
+            'System': [
+                { name: 'kernel.conf', type: 'Config', size: '2.1 KB', modified: '2026-12-01 00:00', content: 'kernel.sched_autogroup_enabled = 1\nnet.core.somaxconn = 65535\nvm.swappiness = 10' },
+                { name: 'hosts', type: 'Config', size: '412 B', modified: '2026-12-01 00:00', content: '127.0.0.1   localhost workstation-01\n10.10.0.1   gateway.internal' }
+            ]
+        };
+
+        // ==========================================
+        // INITIALIZATION & EVENT LISTENERS
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            renderDesktopIcons();
+            renderDock();
+            renderLauncherApps();
+            updateClock();
+            setInterval(updateClock, 1000);
+            startTelemetryLoop();
+
+            // Open Terminal and System Monitor in a balanced layout
+            if (window.innerWidth < 768) {
+                openApp('terminal');
+            } else {
+                openApp('terminal');
+                openApp('monitor');
+            }
+
+            lucide.createIcons();
+        });
+
+        document.addEventListener('mousedown', (e) => {
+            const startMenu = document.getElementById('start-menu');
+            const cc = document.getElementById('control-center');
+            const ctx = document.getElementById('desktop-context-menu');
+
+            if (!startMenu.classList.contains('hidden') && !startMenu.contains(e.target) && !e.target.closest('[title="Application Launcher"]') && !e.target.closest('header button')) {
+                startMenu.classList.add('hidden');
+            }
+            if (!cc.classList.contains('hidden') && !cc.contains(e.target) && !e.target.closest('#control-center-btn')) {
+                cc.classList.add('hidden');
+            }
+            if (!ctx.classList.contains('hidden') && !ctx.contains(e.target)) {
+                ctx.classList.add('hidden');
+            }
+        });
+
+        // ==========================================
+        // CLOCK & MONOCHROME TELEMETRY
+        // ==========================================
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock-time').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            document.getElementById('clock-date').textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+            document.getElementById('lock-time').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+            document.getElementById('lock-date').textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+        }
+
+        let cpuHistory = Array(28).fill(16);
+
+        function startTelemetryLoop() {
+            setInterval(() => {
+                const cpuVal = Math.floor(11 + Math.random() * 19);
+                const ramUsed = (6.1 + Math.random() * 0.5).toFixed(1);
+                const ramPct = Math.round((ramUsed / 32) * 100);
+                const tempC = Math.floor(41 + Math.random() * 6);
+                const netRx = (18.2 + Math.random() * 14.5).toFixed(1);
+                const netTx = (4.1 + Math.random() * 3.8).toFixed(1);
+
+                document.getElementById('topbar-cpu').textContent = `${cpuVal}%`;
+                document.getElementById('topbar-ram').textContent = `${ramUsed}G`;
+
+                cpuHistory.push(cpuVal);
+                cpuHistory.shift();
+
+                const monCpu = document.getElementById('mon-cpu-val');
+                if (monCpu) {
+                    monCpu.textContent = `${cpuVal}%`;
+                    document.getElementById('mon-ram-val').textContent = `${ramUsed} / 32.0 GB (${ramPct}%)`;
+                    document.getElementById('mon-ram-bar').style.width = `${ramPct}%`;
+                    document.getElementById('mon-temp-val').textContent = `${tempC}°C`;
+                    document.getElementById('mon-net-val').textContent = `RX ${netRx} MB/s · TX ${netTx} MB/s`;
+                    renderMonochromeChart('cpu-line-chart', cpuHistory);
+                }
+            }, 1500);
+        }
+
+        function renderMonochromeChart(svgId, data) {
+            const svg = document.getElementById(svgId);
+            if (!svg) return;
+            const width = 400;
+            const height = 72;
+            const step = width / (data.length - 1);
+
+            const points = data.map((val, idx) => {
+                const x = idx * step;
+                const y = height - (val / 100) * height;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+
+            const areaPoints = `0,${height} ${points} ${width},${height}`;
+
+            svg.innerHTML = `
+                <defs>
+                    <linearGradient id="monoGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#e4e7eb" stop-opacity="0.16" />
+                        <stop offset="100%" stop-color="#e4e7eb" stop-opacity="0.0" />
+                    </linearGradient>
+                </defs>
+                <line x1="0" y1="18" x2="400" y2="18" stroke="#262b31" stroke-dasharray="3 3" stroke-width="1"/>
+                <line x1="0" y1="36" x2="400" y2="36" stroke="#262b31" stroke-dasharray="3 3" stroke-width="1"/>
+                <line x1="0" y1="54" x2="400" y2="54" stroke="#262b31" stroke-dasharray="3 3" stroke-width="1"/>
+                <polygon points="${areaPoints}" fill="url(#monoGrad)" />
+                <polyline fill="none" stroke="var(--accent-primary)" stroke-width="1.5" stroke-linejoin="round" points="${points}" />
+            `;
+        }
+
+        // ==========================================
+        // RENDER DESKTOP ICONS, DOCK & LAUNCHER
+        // ==========================================
+        function renderDesktopIcons() {
+            const container = document.getElementById('desktop-icons-container');
+            container.innerHTML = APPS.map(app => `
+                <button ondblclick="openApp('${app.id}')" onclick="if(window.innerWidth < 768) openApp('${app.id}')"
+                    class="group w-24 p-2 rounded-lg hover:bg-white/[0.04] focus:bg-white/[0.07] border border-transparent focus:border-[#262b31] flex flex-col items-center text-center transition-colors">
+                    <div class="w-11 h-11 rounded-xl bg-[#14171a] border border-[#262b31] group-hover:border-zinc-500 flex items-center justify-center mb-1.5 transition-colors">
+                        <i data-lucide="${app.icon}" class="w-5 h-5 text-zinc-300 group-hover:text-white transition-colors"></i>
+                    </div>
+                    <span class="text-[11px] font-medium text-zinc-300 group-hover:text-white leading-tight">${app.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function renderDock() {
+            const container = document.getElementById('dock-apps-container');
+            container.innerHTML = APPS.map(app => {
+                const isOpen = !!state.openWindows[app.id];
+                const isActive = state.activeAppId === app.id && !state.openWindows[app.id]?.minimized;
+                return `
+                    <button onclick="handleDockClick('${app.id}')" title="${app.name}"
+                        class="dock-item relative w-10 h-10 rounded-lg ${isActive ? 'bg-[#1d2126] border-zinc-500' : 'bg-[#14171a] hover:bg-[#1d2126] border-[#262b31]'} border flex items-center justify-center">
+                        <i data-lucide="${app.icon}" class="w-4 h-4 ${isActive ? 'text-white' : 'text-zinc-400'}"></i>
+                        ${isOpen ? `<span class="absolute -bottom-1 h-1 rounded-full ${isActive ? 'w-3 bg-[var(--accent-primary)]' : 'w-1 bg-zinc-500'} transition-all"></span>` : ''}
+                    </button>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function renderLauncherApps(filter = '') {
+            const container = document.getElementById('launcher-apps-grid');
+            const filtered = APPS.filter(a => a.name.toLowerCase().includes(filter.toLowerCase()));
+            container.innerHTML = filtered.map(app => `
+                <button onclick="openApp('${app.id}'); toggleStartMenu(false);"
+                    class="flex flex-col items-center p-2.5 rounded-lg hover:bg-[#1d2126] border border-transparent hover:border-[#262b31] transition-colors group">
+                    <div class="w-10 h-10 rounded-lg bg-[#14171a] border border-[#262b31] flex items-center justify-center mb-1.5">
+                        <i data-lucide="${app.icon}" class="w-4 h-4 text-zinc-300 group-hover:text-white"></i>
+                    </div>
+                    <span class="text-[11px] font-medium text-zinc-300 text-center leading-tight">${app.name}</span>
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function filterLauncherApps(val) {
+            renderLauncherApps(val);
+        }
+
+        // ==========================================
+        // WINDOW MANAGEMENT ENGINE
+        // ==========================================
+        function openApp(appId) {
+            const app = APPS.find(a => a.id === appId);
+            if (!app) return;
+
+            if (state.openWindows[appId]) {
+                state.openWindows[appId].minimized = false;
+                const winEl = document.getElementById(`win-${appId}`);
+                if (winEl) winEl.classList.remove('minimized');
+                focusWindow(appId);
+                renderDock();
+                return;
+            }
+
+            state.highestZ++;
+            state.openWindows[appId] = {
+                minimized: false,
+                maximized: window.innerWidth < 640,
+                zIndex: state.highestZ
+            };
+
+            const winEl = document.createElement('div');
+            winEl.id = `win-${appId}`;
+            winEl.className = `matte-window rounded-xl overflow-hidden flex flex-col pointer-events-auto absolute ${state.openWindows[appId].maximized ? 'maximized' : ''}`;
+            winEl.style.width = `${Math.min(app.defaultWidth, window.innerWidth - 32)}px`;
+            winEl.style.height = `${Math.min(app.defaultHeight, window.innerHeight - 120)}px`;
+            winEl.style.left = `${Math.min(app.defaultX, Math.max(16, window.innerWidth - app.defaultWidth - 24))}px`;
+            winEl.style.top = `${app.defaultY}px`;
+            winEl.style.zIndex = state.highestZ;
+
+            winEl.addEventListener('mousedown', () => focusWindow(appId));
+
+            // Restrained monochrome executive window controls
+            winEl.innerHTML = `
+                <div id="titlebar-${appId}" class="h-9 px-3.5 bg-[#0a0b0d] border-b border-[#262b31] flex items-center justify-between cursor-grab active:cursor-grabbing shrink-0">
+                    <div class="flex items-center space-x-2">
+                        <i data-lucide="${app.icon}" class="w-3.5 h-3.5 text-zinc-400"></i>
+                        <span class="text-xs font-medium tracking-tight text-zinc-200">${app.name}</span>
+                    </div>
+                    <div class="flex items-center space-x-1">
+                        <button onclick="minimizeWindow('${appId}', event)" title="Minimize" class="w-6 h-6 rounded hover:bg-[#1d2126] flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors">
+                            <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="toggleMaximizeWindow('${appId}', event)" title="Maximize / Restore" class="w-6 h-6 rounded hover:bg-[#1d2126] flex items-center justify-center text-zinc-400 hover:text-zinc-100 transition-colors">
+                            <i data-lucide="square" class="w-3 h-3"></i>
+                        </button>
+                        <button onclick="closeWindow('${appId}', event)" title="Close" class="w-6 h-6 rounded hover:bg-zinc-200 flex items-center justify-center text-zinc-400 hover:text-[#08090a] transition-colors">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="win-body-${appId}" class="flex-1 overflow-auto relative bg-[#0e1012]">
+                    ${getAppContentHTML(appId)}
+                </div>
+            `;
+
+            document.getElementById('windows-container').appendChild(winEl);
+            makeDraggable(winEl, document.getElementById(`titlebar-${appId}`), appId);
+            focusWindow(appId);
+            initAppEvents(appId);
+            renderDock();
+            lucide.createIcons();
+        }
+
+        function focusWindow(appId) {
+            if (!state.openWindows[appId]) return;
+            state.highestZ++;
+            state.openWindows[appId].zIndex = state.highestZ;
+            state.activeAppId = appId;
+
+            document.querySelectorAll('.matte-window').forEach(el => el.classList.remove('active-window'));
+            const winEl = document.getElementById(`win-${appId}`);
+            if (winEl) {
+                winEl.style.zIndex = state.highestZ;
+                winEl.classList.add('active-window');
+            }
+
+            const app = APPS.find(a => a.id === appId);
+            document.getElementById('topbar-active-app').textContent = app ? app.name : 'Workstation';
+            renderDock();
+        }
+
+        function minimizeWindow(appId, e) {
+            if (e) e.stopPropagation();
+            if (!state.openWindows[appId]) return;
+            state.openWindows[appId].minimized = true;
+            const winEl = document.getElementById(`win-${appId}`);
+            if (winEl) winEl.classList.add('minimized');
+            if (state.activeAppId === appId) {
+                state.activeAppId = null;
+                document.getElementById('topbar-active-app').textContent = 'Workstation';
+            }
+            renderDock();
+        }
+
+        function toggleMaximizeWindow(appId, e) {
+            if (e) e.stopPropagation();
+            if (!state.openWindows[appId]) return;
+            state.openWindows[appId].maximized = !state.openWindows[appId].maximized;
+            const winEl = document.getElementById(`win-${appId}`);
+            if (winEl) winEl.classList.toggle('maximized', state.openWindows[appId].maximized);
+            focusWindow(appId);
+        }
+
+        function closeWindow(appId, e) {
+            if (e) e.stopPropagation();
+            delete state.openWindows[appId];
+            const winEl = document.getElementById(`win-${appId}`);
+            if (winEl) winEl.remove();
+            if (state.activeAppId === appId) {
+                state.activeAppId = null;
+                document.getElementById('topbar-active-app').textContent = 'Workstation';
+            }
+            renderDock();
+        }
+
+        function handleDockClick(appId) {
+            const win = state.openWindows[appId];
+            if (!win || win.minimized) {
+                openApp(appId);
+            } else if (state.activeAppId === appId) {
+                minimizeWindow(appId);
+            } else {
+                focusWindow(appId);
+            }
+        }
+
+        function makeDraggable(winEl, handleEl, appId) {
+            let isDragging = false;
+            let startX, startY, initialLeft, initialTop;
+
+            const onStart = (clientX, clientY) => {
+                if (state.openWindows[appId]?.maximized) return;
+                isDragging = true;
+                startX = clientX;
+                startY = clientY;
+                initialLeft = winEl.offsetLeft;
+                initialTop = winEl.offsetTop;
+                focusWindow(appId);
+            };
+
+            const onMove = (clientX, clientY) => {
+                if (!isDragging) return;
+                const dx = clientX - startX;
+                const dy = clientY - startY;
+                const newTop = Math.max(34, Math.min(window.innerHeight - 90, initialTop + dy));
+                const newLeft = Math.max(-winEl.offsetWidth + 100, Math.min(window.innerWidth - 100, initialLeft + dx));
+                winEl.style.top = `${newTop}px`;
+                winEl.style.left = `${newLeft}px`;
+            };
+
+            const onEnd = () => { isDragging = false; };
+
+            handleEl.addEventListener('mousedown', (e) => {
+                if (e.target.closest('button')) return;
+                onStart(e.clientX, e.clientY);
+            });
+            document.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+            document.addEventListener('mouseup', onEnd);
+
+            handleEl.addEventListener('touchstart', (e) => {
+                if (e.target.closest('button')) return;
+                const t = e.touches[0];
+                onStart(t.clientX, t.clientY);
+            }, { passive: true });
+            document.addEventListener('touchmove', (e) => {
+                if (!isDragging) return;
+                const t = e.touches[0];
+                onMove(t.clientX, t.clientY);
+            }, { passive: true });
+            document.addEventListener('touchend', onEnd);
+        }
+
+        // ==========================================
+        // BUILT-IN ENTERPRISE APPLICATIONS
+        // ==========================================
+        function getAppContentHTML(appId) {
+            switch (appId) {
+                case 'terminal':
+                    return `
+                        <div id="term-container" onclick="document.getElementById('term-input').focus()" class="h-full bg-[#08090a] p-4 font-mono text-xs text-zinc-300 overflow-y-auto flex flex-col justify-between selectable">
+                            <div id="term-output" class="space-y-1.5 leading-relaxed">
+                                <div class="text-zinc-100 font-semibold">AETHER OS PRO // Enterprise Shell (v6.8.2-lts)</div>
+                                <div class="text-zinc-500">Type <span class="text-zinc-200">'help'</span> to list available diagnostics and file utilities.</div>
+                                <div class="h-1"></div>
+                            </div>
+                            <div class="flex items-center space-x-2 pt-2.5 mt-2 border-t border-[#262b31]">
+                                <span class="text-zinc-100 font-medium shrink-0">aether@workstation:~$</span>
+                                <input id="term-input" type="text" autocomplete="off" spellcheck="false"
+                                    class="w-full bg-transparent text-white outline-none font-mono text-xs caret-zinc-200">
+                            </div>
+                        </div>
+                    `;
+
+                case 'monitor':
+                    return `
+                        <div class="p-4 space-y-3.5 text-xs">
+                            <!-- CPU Line Chart Panel -->
+                            <div class="p-3.5 rounded-lg bg-[#14171a] border border-[#262b31]">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span class="font-mono uppercase text-[10px] tracking-wider text-zinc-400">Processor Utilization (24-Core Symmetric)</span>
+                                    <span id="mon-cpu-val" class="font-mono font-semibold text-white">16%</span>
+                                </div>
+                                <svg id="cpu-line-chart" viewBox="0 0 400 72" class="w-full h-16 overflow-visible"></svg>
+                            </div>
+
+                            <!-- Memory, Storage & Telemetry Grid -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="p-3 rounded-lg bg-[#14171a] border border-[#262b31] space-y-2.5">
+                                    <div>
+                                        <div class="flex justify-between text-[11px] mb-1">
+                                            <span class="text-zinc-400">ECC Memory</span>
+                                            <span id="mon-ram-val" class="font-mono text-zinc-200">6.2 / 32.0 GB (19%)</span>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-[#08090a] rounded overflow-hidden">
+                                            <div id="mon-ram-bar" class="h-full bg-zinc-200 transition-all duration-500" style="width: 19%"></div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-[11px] mb-1">
+                                            <span class="text-zinc-400">NVMe RAID Array</span>
+                                            <span class="font-mono text-zinc-200">412 / 2048 GB (20%)</span>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-[#08090a] rounded overflow-hidden">
+                                            <div class="h-full bg-zinc-400" style="width: 20%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="p-3 rounded-lg bg-[#14171a] border border-[#262b31] flex flex-col justify-between font-mono text-[11px]">
+                                    <div class="flex justify-between items-center pb-1.5 border-b border-[#262b31]">
+                                        <span class="text-zinc-500">THERMAL PACKAGE</span>
+                                        <span id="mon-temp-val" class="text-zinc-100">43°C</span>
+                                    </div>
+                                    <div class="flex justify-between items-center pt-1.5">
+                                        <span class="text-zinc-500">10GbE INTERFACE</span>
+                                        <span id="mon-net-val" class="text-zinc-200">RX 21.4 MB/s · TX 4.8 MB/s</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Interactive Process List -->
+                            <div class="rounded-lg bg-[#14171a] border border-[#262b31] overflow-hidden">
+                                <div class="px-3 py-2 bg-[#0a0b0d] border-b border-[#262b31] flex items-center justify-between">
+                                    <span class="font-mono text-[10px] uppercase tracking-wider text-zinc-400">Active System Daemons</span>
+                                    <button onclick="sortProcessesByCpu()" class="text-[10px] font-mono text-zinc-300 hover:text-white flex items-center gap-1">
+                                        Sort CPU <i data-lucide="arrow-up-down" class="w-3 h-3"></i>
+                                    </button>
+                                </div>
+                                <div id="mon-process-list" class="divide-y divide-[#262b31] font-mono text-[11px]"></div>
+                            </div>
+                        </div>
+                    `;
+
+                case 'files':
+                    return `
+                        <div class="h-full flex flex-col sm:flex-row text-xs">
+                            <!-- Directory Sidebar -->
+                            <div class="w-full sm:w-44 bg-[#0a0b0d] border-b sm:border-b-0 sm:border-r border-[#262b31] p-2 flex sm:flex-col gap-1 overflow-x-auto shrink-0">
+                                ${Object.keys(VIRTUAL_FS).map(folder => `
+                                    <button onclick="navigateFolder('${folder}')" id="fs-nav-${folder}"
+                                        class="px-2.5 py-1.5 rounded text-left flex items-center gap-2 transition-colors whitespace-nowrap ${state.currentFolder === folder ? 'bg-[#1d2126] text-white font-medium' : 'text-zinc-400 hover:bg-[#14171a] hover:text-zinc-200'}">
+                                        <i data-lucide="folder" class="w-3.5 h-3.5 text-zinc-400"></i>
+                                        <span>${folder}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+
+                            <!-- File Table & Live Preview Split -->
+                            <div class="flex-1 flex flex-col overflow-hidden">
+                                <div class="h-8 px-3 border-b border-[#262b31] flex items-center justify-between bg-[#0e1012] font-mono text-[11px]">
+                                    <span class="text-zinc-400">/workstation/<strong id="fs-breadcrumb" class="text-zinc-100 font-medium">${state.currentFolder}</strong></span>
+                                    <span id="fs-item-count" class="text-zinc-500"></span>
+                                </div>
+
+                                <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+                                    <div class="flex-1 overflow-y-auto">
+                                        <table class="w-full text-left border-collapse">
+                                            <thead>
+                                                <tr class="border-b border-[#262b31] text-[10px] font-mono uppercase text-zinc-500 bg-[#0a0b0d]">
+                                                    <th class="py-2 px-3 font-medium">Name</th>
+                                                    <th class="py-2 px-2 font-medium hidden sm:table-cell">Type</th>
+                                                    <th class="py-2 px-3 font-medium text-right">Size</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="fs-table-body" class="divide-y divide-[#262b31]/60 text-[11px]"></tbody>
+                                        </table>
+                                    </div>
+                                    <div id="fs-preview" class="w-full md:w-60 border-t md:border-t-0 md:border-l border-[#262b31] bg-[#08090a] p-3 flex flex-col overflow-y-auto"></div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                case 'notes':
+                    const words = state.noteContent.trim() ? state.noteContent.trim().split(/\s+/).length : 0;
+                    const chars = state.noteContent.length;
+                    return `
+                        <div class="h-full flex flex-col bg-[#08090a]">
+                            <div class="h-9 px-3.5 border-b border-[#262b31] flex items-center justify-between bg-[#0a0b0d] text-xs">
+                                <div class="flex items-center space-x-2 font-mono text-[11px] text-zinc-400">
+                                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-zinc-500"></i>
+                                    <span class="text-zinc-200">executive_brief.md</span>
+                                </div>
+                                <div class="flex items-center space-x-3">
+                                    <span id="note-metrics" class="text-[10px] font-mono text-zinc-500">${words} words · ${chars} chars</span>
+                                    <span id="note-status" class="text-[10px] font-mono text-zinc-400">Saved</span>
+                                    <button onclick="saveNoteAction()" class="px-2.5 py-1 rounded bg-[#1d2126] hover:bg-zinc-200 text-zinc-200 hover:text-[#08090a] border border-[#262b31] font-medium text-[11px] transition-colors">
+                                        Commit
+                                    </button>
+                                </div>
+                            </div>
+                            <textarea id="notes-editor" oninput="handleNoteInput(this.value)"
+                                class="flex-1 w-full bg-transparent p-4 font-mono text-xs text-zinc-200 leading-relaxed outline-none resize-none selectable"
+                                spellcheck="false">${state.noteContent}</textarea>
+                        </div>
+                    `;
+
+                case 'settings':
+                    return `
+                        <div class="p-5 space-y-5 text-xs overflow-y-auto h-full">
+                            <div>
+                                <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-200 mb-1">Monochrome Accent Tone</h3>
+                                <p class="text-zinc-500 text-[11px] mb-3">Select subtle metallic highlight tone for active indicators and charts.</p>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    ${THEMES.map(t => `
+                                        <button onclick="setTheme('${t.id}')"
+                                            class="p-2.5 rounded-lg border ${state.currentTheme === t.id ? 'border-zinc-300 bg-[#1d2126]' : 'border-[#262b31] bg-[#14171a] hover:bg-[#1d2126]'} flex flex-col items-center gap-2 transition-colors">
+                                            <span class="w-5 h-5 rounded-full border border-white/20" style="background:${t.swatch}"></span>
+                                            <span class="font-medium text-zinc-200 text-[11px]">${t.name}</span>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <div class="border-t border-[#262b31] pt-4">
+                                <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-200 mb-1">Architectural Backdrop</h3>
+                                <p class="text-zinc-500 text-[11px] mb-3">Low-glare matte dark surfaces engineered for extended focus.</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    ${WALLPAPERS.map((wp, idx) => `
+                                        <button onclick="setWallpaper(${idx})"
+                                            class="p-2.5 rounded-lg border ${state.currentWallpaperIdx === idx ? 'border-zinc-300 bg-[#1d2126]' : 'border-[#262b31] bg-[#14171a] hover:bg-[#1d2126]'} text-left transition-colors">
+                                            <div class="w-full h-9 rounded mb-2 border border-[#262b31] ${wp.id}"></div>
+                                            <div class="font-medium text-zinc-200 text-[11px]">${wp.name}</div>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <div class="border-t border-[#262b31] pt-4 flex items-center justify-between">
+                                <div>
+                                    <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-200">High Contrast Surface Mode</h3>
+                                    <p class="text-zinc-500 text-[11px] mt-0.5">Eliminate window translucency for maximum text legibility.</p>
+                                </div>
+                                <button onclick="toggleHighContrast()" class="px-3 py-1.5 rounded-lg border ${state.highContrast ? 'bg-zinc-100 text-[#08090a] border-zinc-100 font-semibold' : 'bg-[#14171a] text-zinc-300 border-[#262b31]'} text-[11px] transition-colors">
+                                    ${state.highContrast ? 'Enabled' : 'Standard'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+            }
+        }
+
+        function initAppEvents(appId) {
+            if (appId === 'terminal') {
+                const input = document.getElementById('term-input');
+                input.focus();
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        const cmd = input.value.trim();
+                        input.value = '';
+                        executeTerminalCommand(cmd);
+                    }
+                });
+            } else if (appId === 'files') {
+                navigateFolder(state.currentFolder);
+            } else if (appId === 'monitor') {
+                renderMonochromeChart('cpu-line-chart', cpuHistory);
+                renderProcessList();
+            }
+        }
+
+        // ==========================================
+        // SYSTEM MONITOR PROCESS LIST
+        // ==========================================
+        function renderProcessList() {
+            const container = document.getElementById('mon-process-list');
+            if (!container) return;
+            container.innerHTML = state.processes.map(proc => `
+                <div class="px-3 py-2 flex items-center justify-between hover:bg-[#1d2126]/60 transition-colors">
+                    <div class="flex items-center space-x-3 min-w-0">
+                        <span class="text-zinc-500 w-10">${proc.pid}</span>
+                        <span class="text-zinc-200 truncate">${proc.name}</span>
+                    </div>
+                    <div class="flex items-center space-x-4 shrink-0">
+                        <span class="text-zinc-300 w-12 text-right">${proc.cpu.toFixed(1)}%</span>
+                        <span class="text-zinc-400 w-16 text-right hidden sm:inline">${proc.mem}</span>
+                        <button onclick="terminateProcess(${proc.pid})" class="px-2 py-0.5 rounded bg-[#08090a] hover:bg-zinc-200 text-zinc-400 hover:text-[#08090a] border border-[#262b31] text-[10px] transition-colors">
+                            End
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function sortProcessesByCpu() {
+            state.processSortAsc = !state.processSortAsc;
+            state.processes.sort((a, b) => state.processSortAsc ? a.cpu - b.cpu : b.cpu - a.cpu);
+            renderProcessList();
+        }
+
+        function terminateProcess(pid) {
+            state.processes = state.processes.filter(p => p.pid !== pid);
+            renderProcessList();
+        }
+
+        // ==========================================
+        // ENTERPRISE TERMINAL COMMANDS
+        // ==========================================
+        function executeTerminalCommand(rawCmd) {
+            const output = document.getElementById('term-output');
+            if (!output) return;
+
+            const echoLine = document.createElement('div');
+            echoLine.innerHTML = `<span class="text-zinc-100">aether@workstation:~$</span> <span class="text-zinc-300">${escapeHtml(rawCmd)}</span>`;
+            output.appendChild(echoLine);
+
+            if (!rawCmd) return;
+
+            const parts = rawCmd.split(' ');
+            const cmd = parts[0].toLowerCase();
+            const args = parts.slice(1);
+
+            const response = document.createElement('div');
+            response.className = 'text-zinc-400 pb-1';
+
+            switch (cmd) {
+                case 'help':
+                    response.innerHTML = `
+                        <div class="grid grid-cols-2 gap-1 max-w-md text-[11px]">
+                            <span class="text-zinc-100">sysinfo</span><span>Hardware & kernel specifications</span>
+                            <span class="text-zinc-100">ls</span><span>List workspace directories & files</span>
+                            <span class="text-zinc-100">cat [file]</span><span>Read file contents from Workspace</span>
+                            <span class="text-zinc-100">whoami</span><span>Display active session operator</span>
+                            <span class="text-zinc-100">uptime</span><span>Display system load & uptime</span>
+                            <span class="text-zinc-100">date</span><span>Current UTC/local system time</span>
+                            <span class="text-zinc-100">theme [tone]</span><span>obsidian | slate | titanium | graphite</span>
+                            <span class="text-zinc-100">clear</span><span>Clear terminal buffer</span>
+                        </div>
+                    `;
+                    break;
+
+                case 'sysinfo':
+                    response.innerHTML = `
+                        <div class="border border-[#262b31] bg-[#0e1012] rounded p-2.5 text-[11px] space-y-1 font-mono max-w-md">
+                            <div><span class="text-zinc-500">SYSTEM:</span> <span class="text-zinc-100">AETHER OS PRO 2026.12 (x86_64)</span></div>
+                            <div><span class="text-zinc-500">KERNEL:</span> <span class="text-zinc-200">6.8.2-lts-hardened</span></div>
+                            <div><span class="text-zinc-500">CPU:</span>    <span class="text-zinc-200">24-Core Enterprise Xeon @ 4.80GHz</span></div>
+                            <div><span class="text-zinc-500">MEMORY:</span> <span class="text-zinc-200">32768 MiB ECC DDR5</span></div>
+                            <div><span class="text-zinc-500">ENCLAVE:</span><span class="text-zinc-200">TPM 2.0 Verified // AES-256-GCM</span></div>
+                        </div>
+                    `;
+                    break;
+
+                case 'ls':
+                    const dirs = Object.keys(VIRTUAL_FS).map(d => `${d}/`).join('  ');
+                    const files = VIRTUAL_FS['Workspace'].map(f => f.name).join('  ');
+                    response.innerHTML = `<div class="text-zinc-200">${dirs}</div><div class="text-zinc-400 mt-0.5">${files}</div>`;
+                    break;
+
+                case 'cat':
+                    const targetFile = args[0];
+                    if (!targetFile) {
+                        response.textContent = 'Usage: cat [filename]';
+                    } else {
+                        const found = VIRTUAL_FS['Workspace'].find(f => f.name.toLowerCase() === targetFile.toLowerCase());
+                        if (found) {
+                            response.innerHTML = `<pre class="whitespace-pre-wrap text-zinc-200 bg-[#0e1012] p-2 rounded border border-[#262b31] mt-1">${escapeHtml(found.content)}</pre>`;
+                        } else {
+                            response.textContent = `cat: ${escapeHtml(targetFile)}: No such file in Workspace`;
+                        }
+                    }
+                    break;
+
+                case 'whoami':
+                    response.textContent = 'exec_admin (uid=1000, groups=wheel,sysadmin,audit)';
+                    break;
+
+                case 'uptime':
+                    response.textContent = '22:07:14 up 18 days, 6:42, 1 user, load average: 0.24, 0.31, 0.28';
+                    break;
+
+                case 'date':
+                    response.textContent = new Date().toString();
+                    break;
+
+                case 'theme':
+                    const tone = (args[0] || '').toLowerCase();
+                    const map = { obsidian: 'obsidian', slate: 'slate', titanium: 'titanium', graphite: 'gunmetal' };
+                    if (map[tone]) {
+                        setTheme(map[tone]);
+                        response.textContent = `Monochrome accent tone set to '${tone}'.`;
+                    } else {
+                        response.textContent = 'Usage: theme [obsidian | slate | titanium | graphite]';
+                    }
+                    break;
+
+                case 'clear':
+                    output.innerHTML = '';
+                    return;
+
+                default:
+                    response.textContent = `sh: command not found: ${cmd}. Type 'help' for commands.`;
+            }
+
+            output.appendChild(response);
+            const container = document.getElementById('term-container');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        // ==========================================
+        // FILE EXPLORER LOGIC
+        // ==========================================
+        function navigateFolder(folderName) {
+            state.currentFolder = folderName;
+            state.selectedFileIdx = 0;
+
+            Object.keys(VIRTUAL_FS).forEach(f => {
+                const btn = document.getElementById(`fs-nav-${f}`);
+                if (btn) {
+                    btn.className = `px-2.5 py-1.5 rounded text-left flex items-center gap-2 transition-colors whitespace-nowrap ${f === folderName ? 'bg-[#1d2126] text-white font-medium' : 'text-zinc-400 hover:bg-[#14171a] hover:text-zinc-200'}`;
+                }
+            });
+
+            const breadcrumb = document.getElementById('fs-breadcrumb');
+            if (breadcrumb) breadcrumb.textContent = folderName;
+
+            const items = VIRTUAL_FS[folderName] || [];
+            const countEl = document.getElementById('fs-item-count');
+            if (countEl) countEl.textContent = `${items.length} objects`;
+
+            const tbody = document.getElementById('fs-table-body');
+            if (!tbody) return;
+
+            tbody.innerHTML = items.map((item, idx) => `
+                <tr onclick="selectFileItem('${folderName}', ${idx})"
+                    class="cursor-pointer transition-colors ${idx === state.selectedFileIdx ? 'bg-[#1d2126] text-white' : 'hover:bg-[#14171a] text-zinc-300'}">
+                    <td class="py-2 px-3 flex items-center gap-2 font-medium">
+                        <i data-lucide="file-text" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
+                        <span class="truncate">${item.name}</span>
+                    </td>
+                    <td class="py-2 px-2 text-zinc-500 font-mono text-[10px] hidden sm:table-cell">${item.type}</td>
+                    <td class="py-2 px-3 text-right font-mono text-[10px] text-zinc-400">${item.size}</td>
+                </tr>
+            `).join('');
+
+            if (items.length > 0) {
+                selectFileItem(folderName, 0, false);
+            }
+            lucide.createIcons();
+        }
+
+        function selectFileItem(folderName, idx, reRenderTable = true) {
+            state.selectedFileIdx = idx;
+            const item = VIRTUAL_FS[folderName][idx];
+            if (!item) return;
+
+            if (reRenderTable) {
+                const items = VIRTUAL_FS[folderName] || [];
+                const tbody = document.getElementById('fs-table-body');
+                if (tbody) {
+                    tbody.innerHTML = items.map((it, i) => `
+                        <tr onclick="selectFileItem('${folderName}', ${i})"
+                            class="cursor-pointer transition-colors ${i === idx ? 'bg-[#1d2126] text-white' : 'hover:bg-[#14171a] text-zinc-300'}">
+                            <td class="py-2 px-3 flex items-center gap-2 font-medium">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5 text-zinc-400 shrink-0"></i>
+                                <span class="truncate">${it.name}</span>
+                            </td>
+                            <td class="py-2 px-2 text-zinc-500 font-mono text-[10px] hidden sm:table-cell">${it.type}</td>
+                            <td class="py-2 px-3 text-right font-mono text-[10px] text-zinc-400">${it.size}</td>
+                        </tr>
+                    `).join('');
+                }
+            }
+
+            const preview = document.getElementById('fs-preview');
+            if (!preview) return;
+
+            preview.innerHTML = `
+                <div class="space-y-2.5">
+                    <div class="pb-2 border-b border-[#262b31]">
+                        <div class="font-semibold text-zinc-100 text-xs truncate">${item.name}</div>
+                        <div class="text-[10px] font-mono text-zinc-500 mt-0.5">${item.type} · ${item.size}</div>
+                        <div class="text-[10px] font-mono text-zinc-500">Modified: ${item.modified}</div>
+                    </div>
+                    <pre class="p-2 rounded bg-[#0e1012] border border-[#262b31] font-mono text-[10px] text-zinc-300 whitespace-pre-wrap break-words max-h-56 overflow-y-auto selectable">${escapeHtml(item.content)}</pre>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // WORKSPACE NOTES LOGIC
+        // ==========================================
+        function handleNoteInput(val) {
+            state.noteContent = val;
+            const words = val.trim() ? val.trim().split(/\s+/).length : 0;
+            const chars = val.length;
+            const metrics = document.getElementById('note-metrics');
+            const status = document.getElementById('note-status');
+            if (metrics) metrics.textContent = `${words} words · ${chars} chars`;
+            if (status) status.textContent = 'Modified';
+        }
+
+        function saveNoteAction() {
+            const status = document.getElementById('note-status');
+            if (status) {
+                status.textContent = 'Committed ✓';
+                status.classList.add('text-zinc-100');
+                setTimeout(() => {
+                    status.textContent = 'Saved';
+                    status.classList.remove('text-zinc-100');
+                }, 1800);
+            }
+        }
+
+        // ==========================================
+        // PREFERENCES & QUICK CONTROLS
+        // ==========================================
+        function setTheme(themeId) {
+            state.currentTheme = themeId;
+            if (themeId === 'obsidian') {
+                document.documentElement.removeAttribute('data-theme');
+            } else {
+                document.documentElement.setAttribute('data-theme', themeId);
+            }
+            const themeObj = THEMES.find(t => t.id === themeId);
+            const sub = document.getElementById('cc-theme-sub');
+            if (sub && themeObj) sub.textContent = themeObj.name.split(' ')[0];
+
+            if (state.openWindows['settings']) {
+                document.getElementById('win-body-settings').innerHTML = getAppContentHTML('settings');
+            }
+            renderDock();
+        }
+
+        function cycleTheme() {
+            const idx = THEMES.findIndex(t => t.id === state.currentTheme);
+            const next = THEMES[(idx + 1) % THEMES.length];
+            setTheme(next.id);
+        }
+
+        function setWallpaper(idx) {
+            state.currentWallpaperIdx = idx;
+            document.body.className = `${WALLPAPERS[idx].id} relative overflow-hidden`;
+            const sub = document.getElementById('cc-wp-sub');
+            if (sub) sub.textContent = WALLPAPERS[idx].short;
+
+            if (state.openWindows['settings']) {
+                document.getElementById('win-body-settings').innerHTML = getAppContentHTML('settings');
+            }
+        }
+
+        function cycleWallpaper() {
+            const next = (state.currentWallpaperIdx + 1) % WALLPAPERS.length;
+            setWallpaper(next);
+        }
+
+        function toggleHighContrast() {
+            state.highContrast = !state.highContrast;
+            if (state.highContrast) {
+                document.documentElement.setAttribute('data-contrast', 'high');
+            } else {
+                document.documentElement.removeAttribute('data-contrast');
+            }
+            if (state.openWindows['settings']) {
+                document.getElementById('win-body-settings').innerHTML = getAppContentHTML('settings');
+            }
+        }
+
+        function toggleQuickSetting(key) {
+            state.quickSettings[key] = !state.quickSettings[key];
+            const active = state.quickSettings[key];
+
+            if (key === 'wifi') {
+                const btn = document.getElementById('cc-wifi-btn');
+                const sub = document.getElementById('cc-wifi-sub');
+                const icon = document.getElementById('tray-wifi-icon');
+                btn.className = active
+                    ? 'flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#1d2126] border border-zinc-600/60 text-left transition-colors'
+                    : 'flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#14171a] border border-[#262b31] text-left transition-colors opacity-50';
+                sub.textContent = active ? 'Corp_Secure_5G' : 'Offline';
+                icon.classList.toggle('opacity-30', !active);
+            } else if (key === 'bt') {
+                const btn = document.getElementById('cc-bt-btn');
+                const sub = document.getElementById('cc-bt-sub');
+                const icon = document.getElementById('tray-bt-icon');
+                btn.className = active
+                    ? 'flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#1d2126] border border-zinc-600/60 text-left transition-colors'
+                    : 'flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#14171a] border border-[#262b31] text-left transition-colors opacity-50';
+                sub.textContent = active ? 'Enabled' : 'Disabled';
+                icon.classList.toggle('opacity-30', !active);
+            }
+        }
+
+        function setBrightness(val) {
+            state.quickSettings.brightness = val;
+            document.getElementById('brightness-val').textContent = `${val}%`;
+            const darkness = ((100 - val) / 100) * 0.7;
+            document.getElementById('brightness-overlay').style.opacity = darkness;
+        }
+
+        function setVolume(val) {
+            state.quickSettings.volume = val;
+            document.getElementById('volume-val').textContent = `${val}%`;
+        }
+
+        // ==========================================
+        // POPOVERS & LOCK SCREEN
+        // ==========================================
+        function toggleStartMenu(forceState) {
+            const menu = document.getElementById('start-menu');
+            document.getElementById('control-center').classList.add('hidden');
+
+            if (typeof forceState === 'boolean') {
+                menu.classList.toggle('hidden', !forceState);
+            } else {
+                menu.classList.toggle('hidden');
+            }
+
+            if (!menu.classList.contains('hidden')) {
+                const input = document.getElementById('start-search-input');
+                input.value = '';
+                renderLauncherApps('');
+                setTimeout(() => input.focus(), 40);
+            }
+        }
+
+        function toggleControlCenter(e) {
+            if (e) e.stopPropagation();
+            document.getElementById('start-menu').classList.add('hidden');
+            document.getElementById('control-center').classList.toggle('hidden');
+        }
+
+        function handleDesktopContextMenu(e) {
+            if (e.target.closest('.matte-window') || e.target.closest('button')) return;
+            e.preventDefault();
+            const menu = document.getElementById('desktop-context-menu');
+            menu.style.left = `${Math.min(e.clientX, window.innerWidth - 200)}px`;
+            menu.style.top = `${Math.min(e.clientY, window.innerHeight - 170)}px`;
+            menu.classList.remove('hidden');
+        }
+
+        function hideContextMenu() {
+            document.getElementById('desktop-context-menu').classList.add('hidden');
+        }
+
+        function triggerLockScreen() {
+            toggleStartMenu(false);
+            const lock = document.getElementById('lock-screen');
+            lock.classList.remove('hidden');
+            lock.classList.add('flex');
+        }
+
+        function unlockScreen() {
+            const lock = document.getElementById('lock-screen');
+            lock.classList.add('hidden');
+            lock.classList.remove('flex');
+        }
+    </script>
+</body>
+</html>

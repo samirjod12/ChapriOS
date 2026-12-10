@@ -1,0 +1,16 @@
+Window.SetBackgroundTopColor(0.031, 0.035, 0.039);
+Window.SetBackgroundBottomColor(0.031, 0.035, 0.039);
+
+logo_img = Image("chapri-circle-logo.png");
+logo_sprite = Sprite(logo_img);
+logo_sprite.SetX(Window.GetWidth() / 2 - logo_img.GetWidth() / 2);
+logo_sprite.SetY(Window.GetHeight() / 2 - logo_img.GetHeight() / 2 - 20);
+
+message_sprite = Sprite();
+fun message_callback(text) {
+  my_image = Image.Text(text, 0.89, 0.90, 0.92, 1, "JetBrains Mono 11");
+  message_sprite.SetImage(my_image);
+  message_sprite.SetX(Window.GetWidth() / 2 - my_image.GetWidth() / 2);
+  message_sprite.SetY(Window.GetHeight() / 2 + logo_img.GetHeight() / 2 + 16);
+}
+Plymouth.SetMessageFunction(message_callback);

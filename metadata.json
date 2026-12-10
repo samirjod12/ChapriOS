@@ -1,0 +1,6 @@
+{
+  "name": "Chapri OS",
+  "description": "Debian-based Linux desktop environment with integrated Bash terminal, APT package center, file manager, system monitor, and multi-language shell.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,28 @@
+---
+componentName: chapri-os
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 800px,540px
+windowPlacement: center
+
+strings:
+    productName:         "Chapri OS"
+    shortProductName:    "Chapri OS"
+    version:             "1.0 (Obsidian)"
+    shortVersion:        "1.0"
+    versionedName:       "Chapri OS 1.0 (Debian Trixie)"
+    shortVersionedName:  "Chapri OS 1.0"
+    bootloaderEntryName: "Chapri OS"
+    productUrl:          "https://chapri-os.org"
+
+images:
+    productLogo:         "chapri-circle-logo.png"
+    productIcon:         "chapri-circle-logo.png"
+    productWelcome:      "chapri-splash.png"
+
+style:
+   sidebarBackground:    "#0a0b0d"
+   sidebarText:          "#e4e7eb"
+   sidebarTextSelect:    "#08090a"
+   sidebarTextCurrent:   "#e4e7eb"

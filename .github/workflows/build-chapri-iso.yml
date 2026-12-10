@@ -1,0 +1,75 @@
+name: Compile Chapri OS Debian ISO & .deb
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      debian_codename:
+        description: 'Debian base codename'
+        required: true
+        default: 'trixie'
+      arch:
+        description: 'Target CPU architecture'
+        required: true
+        default: 'amd64'
+
+jobs:
+  build-chapri-os:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Chapri OS repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Build Chapri OS Desktop UI
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Debian live-build, dpkg-deb & ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            live-build \
+            debootstrap \
+            debian-archive-keyring \
+            squashfs-tools \
+            xorriso \
+            syslinux \
+            isolinux \
+            grub-pc-bin \
+            grub-efi-amd64-bin \
+            dpkg-dev
+
+      - name: Build chapri-os-desktop .deb & bootable Debian ISO
+        env:
+          DEBIAN_CODENAME: ${{ github.event.inputs.debian_codename || 'trixie' }}
+          TARGET_ARCH: ${{ github.event.inputs.arch || 'amd64' }}
+        run: |
+          chmod +x distro/build-iso.sh distro/deb-package/build-deb.sh distro/virtualbox/chapri-os-vbox.sh
+          sudo ./distro/build-iso.sh
+
+      - name: Package Build Artifacts & Checksums
+        run: |
+          mkdir -p out
+          cp distro/build/*.iso out/
+          cp distro/build/*.deb out/
+          cp distro/virtualbox/chapri-os-vbox.sh out/
+          cd out && sha256sum * > SHA256SUMS.txt
+
+      - name: Upload Chapri OS ISO, .deb & VirtualBox Script
+        uses: actions/upload-artifact@v4
+        with:
+          name: chapri-os-debian-amd64-release
+          path: out/
+          retention-days: 30

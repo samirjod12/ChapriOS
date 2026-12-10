@@ -1,0 +1,62 @@
+# Chapri OS — Debian 13 (Trixie) Core, Kernel & Hardware Driver Packages
+linux-image-amd64
+firmware-linux-free
+systemd-sysv
+dbus-x11
+udev
+kmod
+locales
+keyboard-configuration
+console-setup
+
+# Debian Input Drivers (Mouse, Keyboard, Touchpad, USB HID)
+xserver-xorg-core
+xserver-xorg-input-all
+xserver-xorg-input-libinput
+xserver-xorg-input-evdev
+xserver-xorg-input-synaptics
+xserver-xorg-input-mouse
+xserver-xorg-input-kbd
+usbutils
+inputattach
+
+# Debian Display, GPU & VirtualBox Guest Additions Drivers
+xserver-xorg-video-all
+xserver-xorg-video-intel
+xserver-xorg-video-amdgpu
+xserver-xorg-video-nouveau
+xserver-xorg-video-vmware
+xserver-xorg-video-vesa
+xserver-xorg-video-fbdev
+mesa-utils
+libgl1-mesa-dri
+virtualbox-guest-x11
+virtualbox-guest-utils
+
+# Storage, Filesystem & Bus Drivers
+pciutils
+nvme-cli
+hdparm
+ntfs-3g
+exfatprogs
+dosfstools
+
+# Audio, Network, Bluetooth & Boot Branding
+network-manager
+wpasupplicant
+bluez
+pipewire-audio
+wireplumber
+plymouth
+plymouth-themes
+calamares
+openbox
+lightdm
+chromium
+nodejs
+xterm
+git
+curl
+htop
+vim
+neofetch
