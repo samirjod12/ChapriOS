@@ -18,14 +18,23 @@ fi
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}"
 
-echo "[chapri-os] 2/4 Building native Debian .deb package..."
-chmod +x "${DISTRO_DIR}/deb-package/build-deb.sh"
-"${DISTRO_DIR}/deb-package/build-deb.sh" "${BUILD_DIR}"
+echo "[chapri-os] 2/4 Preparing native Debian .deb package..."
+if [ -f "${DISTRO_DIR}/prebuild/chapri-os-desktop_1.0.0_amd64.deb" ]; then
+  cp "${DISTRO_DIR}/prebuild/chapri-os-desktop_1.0.0_amd64.deb" "${BUILD_DIR}/"
+else
+  chmod +x "${DISTRO_DIR}/deb-package/build-deb.sh"
+  "${DISTRO_DIR}/deb-package/build-deb.sh" "${BUILD_DIR}"
+fi
 
 cd "${BUILD_DIR}"
 
 if [ ! -e "/usr/share/debootstrap/scripts/${DEBIAN_CODENAME}" ] && [ -e "/usr/share/debootstrap/scripts/sid" ]; then
   ln -sf /usr/share/debootstrap/scripts/sid "/usr/share/debootstrap/scripts/${DEBIAN_CODENAME}"
+fi
+
+EXTRA_LB_FLAGS=()
+if lb config --help 2>&1 | grep -q -- '--bootloaders'; then
+  EXTRA_LB_FLAGS+=(--bootloaders "syslinux,grub-efi")
 fi
 
 echo "[chapri-os] 3/4 Configuring Debian ${DEBIAN_CODENAME} (${TARGET_ARCH}) live-build..."
@@ -45,7 +54,8 @@ lb config \
   --iso-publisher "Chapri OS Project" \
   --iso-volume "CHAPRI_OS_1_0" \
   --debian-installer false \
-  --memtest none
+  --memtest none \
+  "${EXTRA_LB_FLAGS[@]}"
 
 mkdir -p \
   config/package-lists \

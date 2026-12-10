@@ -8,3 +8,4 @@ coverage/
 !.env.example
 chapri-home/
 distro/build/
+distro/prebuild/

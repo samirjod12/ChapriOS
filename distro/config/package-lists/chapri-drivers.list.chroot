@@ -5,6 +5,8 @@ systemd-sysv
 dbus-x11
 udev
 kmod
+gnupg
+ca-certificates
 locales
 keyboard-configuration
 console-setup

@@ -41,34 +41,46 @@ jobs:
           fi
           npm run build
 
-      - name: Install Debian live-build, dpkg-deb & ISO tools
+      - name: Build native chapri-os-desktop .deb package
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            live-build \
-            debootstrap \
-            debian-archive-keyring \
-            squashfs-tools \
-            xorriso \
-            syslinux \
-            isolinux \
-            grub-pc-bin \
-            grub-efi-amd64-bin \
-            dosfstools \
-            mtools \
-            dpkg-dev
-          CODENAME="${{ github.event.inputs.debian_codename || 'trixie' }}"
-          if [ ! -e "/usr/share/debootstrap/scripts/${CODENAME}" ]; then
-            sudo ln -sf /usr/share/debootstrap/scripts/sid "/usr/share/debootstrap/scripts/${CODENAME}"
-          fi
+          chmod +x distro/build-iso.sh distro/deb-package/build-deb.sh distro/virtualbox/chapri-os-vbox.sh
+          mkdir -p distro/prebuild
+          ./distro/deb-package/build-deb.sh distro/prebuild
 
-      - name: Build chapri-os-desktop .deb & bootable Debian ISO
+      - name: Build bootable Debian ISO in official Debian container
         env:
           DEBIAN_CODENAME: ${{ github.event.inputs.debian_codename || 'trixie' }}
           TARGET_ARCH: ${{ github.event.inputs.arch || 'amd64' }}
         run: |
-          chmod +x distro/build-iso.sh distro/deb-package/build-deb.sh distro/virtualbox/chapri-os-vbox.sh
-          sudo ./distro/build-iso.sh
+          docker run --rm --privileged \
+            -e DEBIAN_CODENAME="${DEBIAN_CODENAME}" \
+            -e TARGET_ARCH="${TARGET_ARCH}" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            "debian:${DEBIAN_CODENAME}" \
+            bash -euo pipefail -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                live-build \
+                debootstrap \
+                debian-archive-keyring \
+                gnupg \
+                ca-certificates \
+                squashfs-tools \
+                xorriso \
+                syslinux \
+                isolinux \
+                grub-pc-bin \
+                grub-efi-amd64-bin \
+                dosfstools \
+                mtools \
+                dpkg-dev
+              for i in $(seq 0 7); do
+                [ -e "/dev/loop$i" ] || mknod -m 0660 "/dev/loop$i" b 7 "$i" || true
+              done
+              ./distro/build-iso.sh
+            '
 
       - name: Package Build Artifacts & Checksums
         run: |
