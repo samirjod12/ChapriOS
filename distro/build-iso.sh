@@ -10,21 +10,13 @@ BUILD_DIR="${DISTRO_DIR}/build"
 DEBIAN_CODENAME="${DEBIAN_CODENAME:-trixie}"
 TARGET_ARCH="${TARGET_ARCH:-amd64}"
 
-echo "[chapri-os] 1/4 Building Chapri OS UI bundle..."
-if [ ! -d "${ROOT_DIR}/dist" ]; then
-  (cd "${ROOT_DIR}" && { [ -f package-lock.json ] && npm ci --legacy-peer-deps || npm install --legacy-peer-deps; } && npm run build)
-fi
-
+echo "[chapri-os] 1/4 Preparing native C++ Chapri OS build workspace..."
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}"
 
-echo "[chapri-os] 2/4 Preparing native Debian .deb package..."
-if [ -f "${DISTRO_DIR}/prebuild/chapri-os-desktop_1.0.0_amd64.deb" ]; then
-  cp "${DISTRO_DIR}/prebuild/chapri-os-desktop_1.0.0_amd64.deb" "${BUILD_DIR}/"
-else
-  chmod +x "${DISTRO_DIR}/deb-package/build-deb.sh"
-  "${DISTRO_DIR}/deb-package/build-deb.sh" "${BUILD_DIR}"
-fi
+echo "[chapri-os] 2/4 Compiling native C++ Qt6 chapri-os-desktop .deb package..."
+chmod +x "${DISTRO_DIR}/deb-package/build-deb.sh"
+"${DISTRO_DIR}/deb-package/build-deb.sh" "${BUILD_DIR}"
 
 cd "${BUILD_DIR}"
 

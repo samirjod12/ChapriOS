@@ -27,31 +27,12 @@ jobs:
       - name: Checkout Chapri OS repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Build Chapri OS Desktop UI
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --legacy-peer-deps
-          else
-            npm install --legacy-peer-deps
-          fi
-          npm run build
-
-      - name: Build native chapri-os-desktop .deb package
-        run: |
-          chmod +x distro/build-iso.sh distro/deb-package/build-deb.sh distro/virtualbox/chapri-os-vbox.sh
-          mkdir -p distro/prebuild
-          ./distro/deb-package/build-deb.sh distro/prebuild
-
-      - name: Build bootable Debian ISO in official Debian container
+      - name: Compile C++20 Qt6 Desktop, .deb & Bootable Debian ISO
         env:
           DEBIAN_CODENAME: ${{ github.event.inputs.debian_codename || 'trixie' }}
           TARGET_ARCH: ${{ github.event.inputs.arch || 'amd64' }}
         run: |
+          chmod +x distro/build-iso.sh distro/deb-package/build-deb.sh distro/virtualbox/chapri-os-vbox.sh
           docker run --rm --privileged \
             -e DEBIAN_CODENAME="${DEBIAN_CODENAME}" \
             -e TARGET_ARCH="${TARGET_ARCH}" \
@@ -62,6 +43,11 @@ jobs:
             bash -euo pipefail -c '
               apt-get update
               apt-get install -y --no-install-recommends \
+                g++ \
+                cmake \
+                pkg-config \
+                qt6-base-dev \
+                libx11-dev \
                 live-build \
                 debootstrap \
                 debian-archive-keyring \
