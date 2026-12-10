@@ -24,40 +24,28 @@ Version: 1.0.0
 Section: x11
 Priority: optional
 Architecture: amd64
-Depends: nodejs (>= 20), chromium, openbox, lightdm, curl, xserver-xorg-core, xserver-xorg-input-libinput, xserver-xorg-input-evdev, virtualbox-guest-x11
+Depends: nodejs (>= 18), chromium, openbox, lightdm, curl, xserver-xorg-core, xserver-xorg-input-libinput, xserver-xorg-input-evdev, xserver-xorg-video-vmware
+Recommends: virtualbox-guest-x11 | spice-vdagent
 Maintainer: Chapri OS Project <maintainers@chapri-os.org>
 Description: Chapri OS Debian Desktop Shell and Session Manager
  Native Debian desktop environment for Chapri OS with integrated
  system telemetry, hardware driver integration, and VirtualBox support.
 EOF
 
-# Bundle server.ts into a standalone ESM server.mjs so Debian runtime requires zero node_modules
+# Bundle server.ts into a standalone CommonJS server.cjs with express included
 npx esbuild "${ROOT_DIR}/server.ts" \
   --bundle \
   --platform=node \
-  --format=esm \
-  --packages=external \
+  --format=cjs \
   --external:vite \
-  --outfile="${PKG_ROOT}/opt/chapri-os/server.mjs" || true
+  --outfile="${PKG_ROOT}/opt/chapri-os/server.cjs" || true
 
-# Fallback: copy runtime server.ts and production node_modules if esbuild externalizes express
+# Copy compiled UI, public assets, and fallback server files
 mkdir -p "${PKG_ROOT}/opt/chapri-os/node_modules"
 cp -r "${ROOT_DIR}/dist" "${PKG_ROOT}/opt/chapri-os/"
 cp -r "${ROOT_DIR}/public" "${PKG_ROOT}/opt/chapri-os/"
 cp "${ROOT_DIR}/server.ts" "${PKG_ROOT}/opt/chapri-os/"
 cp "${ROOT_DIR}/package.json" "${PKG_ROOT}/opt/chapri-os/"
-
-# Copy express runtime dependencies cleanly into /opt/chapri-os/node_modules
-(
-  cd "${ROOT_DIR}"
-  npm ls --omit=dev --parseable 2>/dev/null | tail -n +2 | while read -r mod; do
-    rel="${mod#${ROOT_DIR}/node_modules/}"
-    if [ -n "${rel}" ] && [ -d "${mod}" ]; then
-      mkdir -p "${PKG_ROOT}/opt/chapri-os/node_modules/$(dirname "${rel}")"
-      cp -r "${mod}" "${PKG_ROOT}/opt/chapri-os/node_modules/${rel}" 2>/dev/null || true
-    fi
-  done
-)
 
 if [ -f "${ROOT_DIR}/public/assets/chapri-circle-logo.png" ]; then
   cp "${ROOT_DIR}/public/assets/chapri-circle-logo.png" \
@@ -77,8 +65,8 @@ export NODE_ENV=production
 export PORT=3000
 
 cd /opt/chapri-os
-if [ -f /opt/chapri-os/server.mjs ]; then
-  node /opt/chapri-os/server.mjs >/tmp/chapri-os-server.log 2>&1 &
+if [ -f /opt/chapri-os/server.cjs ]; then
+  node /opt/chapri-os/server.cjs >/tmp/chapri-os-server.log 2>&1 &
 else
   node /opt/chapri-os/server.ts >/tmp/chapri-os-server.log 2>&1 &
 fi

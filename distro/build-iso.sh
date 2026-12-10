@@ -12,7 +12,7 @@ TARGET_ARCH="${TARGET_ARCH:-amd64}"
 
 echo "[chapri-os] 1/4 Building Chapri OS UI bundle..."
 if [ ! -d "${ROOT_DIR}/dist" ]; then
-  (cd "${ROOT_DIR}" && npm ci && npm run build)
+  (cd "${ROOT_DIR}" && { [ -f package-lock.json ] && npm ci || npm install; } && npm run build)
 fi
 
 rm -rf "${BUILD_DIR}"
@@ -24,11 +24,20 @@ chmod +x "${DISTRO_DIR}/deb-package/build-deb.sh"
 
 cd "${BUILD_DIR}"
 
+if [ ! -e "/usr/share/debootstrap/scripts/${DEBIAN_CODENAME}" ] && [ -e "/usr/share/debootstrap/scripts/sid" ]; then
+  ln -sf /usr/share/debootstrap/scripts/sid "/usr/share/debootstrap/scripts/${DEBIAN_CODENAME}"
+fi
+
 echo "[chapri-os] 3/4 Configuring Debian ${DEBIAN_CODENAME} (${TARGET_ARCH}) live-build..."
 lb config \
+  --mode debian \
   --distribution "${DEBIAN_CODENAME}" \
   --architectures "${TARGET_ARCH}" \
   --archive-areas "main contrib non-free non-free-firmware" \
+  --mirror-bootstrap "http://deb.debian.org/debian" \
+  --mirror-chroot "http://deb.debian.org/debian" \
+  --mirror-binary "http://deb.debian.org/debian" \
+  --keyring-packages debian-archive-keyring \
   --bootappend-live "boot=live components quiet splash plymouth.theme=chapri-os hostname=chapri-os username=chapri locales=en_US.UTF-8" \
   --iso-application "Chapri OS 1.0 (Debian)" \
   --iso-publisher "Chapri OS Project" \

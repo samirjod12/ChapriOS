@@ -30,8 +30,9 @@ xserver-xorg-video-vesa
 xserver-xorg-video-fbdev
 mesa-utils
 libgl1-mesa-dri
-virtualbox-guest-x11
-virtualbox-guest-utils
+spice-vdagent
+dkms
+linux-headers-amd64
 
 # Storage, Filesystem & Bus Drivers
 pciutils
@@ -59,4 +60,4 @@ git
 curl
 htop
 vim
-neofetch
+fastfetch

@@ -1,14 +1,16 @@
 name: Compile Chapri OS Debian ISO & .deb
 
 on:
-  push:
-    branches: [ main, master ]
-    tags: [ 'v*' ]
+  push: {}
   workflow_dispatch:
     inputs:
       debian_codename:
         description: 'Debian base codename'
         required: true
+        type: choice
+        options:
+          - trixie
+          - bookworm
         default: 'trixie'
       arch:
         description: 'Target CPU architecture'
@@ -29,11 +31,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Build Chapri OS Desktop UI
         run: |
-          npm ci
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
           npm run build
 
       - name: Install Debian live-build, dpkg-deb & ISO tools
@@ -49,7 +54,13 @@ jobs:
             isolinux \
             grub-pc-bin \
             grub-efi-amd64-bin \
+            dosfstools \
+            mtools \
             dpkg-dev
+          CODENAME="${{ github.event.inputs.debian_codename || 'trixie' }}"
+          if [ ! -e "/usr/share/debootstrap/scripts/${CODENAME}" ]; then
+            sudo ln -sf /usr/share/debootstrap/scripts/sid "/usr/share/debootstrap/scripts/${CODENAME}"
+          fi
 
       - name: Build chapri-os-desktop .deb & bootable Debian ISO
         env:
