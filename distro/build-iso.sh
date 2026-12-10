@@ -33,17 +33,18 @@ lb config \
   --mode debian \
   --distribution "${DEBIAN_CODENAME}" \
   --architectures "${TARGET_ARCH}" \
+  --binary-images iso-hybrid \
   --archive-areas "main contrib non-free non-free-firmware" \
   --mirror-bootstrap "http://deb.debian.org/debian" \
   --mirror-chroot "http://deb.debian.org/debian" \
   --mirror-binary "http://deb.debian.org/debian" \
+  --security false \
   --keyring-packages debian-archive-keyring \
   --bootappend-live "boot=live components quiet splash plymouth.theme=chapri-os hostname=chapri-os username=chapri locales=en_US.UTF-8" \
   --iso-application "Chapri OS 1.0 (Debian)" \
   --iso-publisher "Chapri OS Project" \
   --iso-volume "CHAPRI_OS_1_0" \
   --debian-installer false \
-  --bootloaders "syslinux,grub-efi" \
   --memtest none
 
 mkdir -p \
