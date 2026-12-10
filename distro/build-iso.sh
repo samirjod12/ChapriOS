@@ -12,7 +12,7 @@ TARGET_ARCH="${TARGET_ARCH:-amd64}"
 
 echo "[chapri-os] 1/4 Building Chapri OS UI bundle..."
 if [ ! -d "${ROOT_DIR}/dist" ]; then
-  (cd "${ROOT_DIR}" && { [ -f package-lock.json ] && npm ci || npm install; } && npm run build)
+  (cd "${ROOT_DIR}" && { [ -f package-lock.json ] && npm ci --legacy-peer-deps || npm install --legacy-peer-deps; } && npm run build)
 fi
 
 rm -rf "${BUILD_DIR}"
@@ -42,7 +42,8 @@ lb config \
   --iso-application "Chapri OS 1.0 (Debian)" \
   --iso-publisher "Chapri OS Project" \
   --iso-volume "CHAPRI_OS_1_0" \
-  --debian-installer live \
+  --debian-installer false \
+  --bootloaders "syslinux,grub-efi" \
   --memtest none
 
 mkdir -p \
@@ -54,8 +55,13 @@ mkdir -p \
   config/includes.chroot/etc/lightdm/lightdm.conf.d \
   config/includes.chroot/etc/calamares/branding/chapri-os \
   config/includes.chroot/usr/share/plymouth/themes/chapri-os \
-  config/bootloaders/grub-pc \
+  config/bootloaders \
   config/hooks/live
+
+# Preserve default live-build bootloader configs (grub/isolinux) before overriding splash
+if [ -d /usr/share/live/build/bootloaders ]; then
+  cp -r /usr/share/live/build/bootloaders/* config/bootloaders/
+fi
 
 # Install chapri-os-desktop .deb directly into live rootfs
 cp "${BUILD_DIR}/chapri-os-desktop_1.0.0_amd64.deb" config/packages.chroot/
@@ -68,14 +74,19 @@ cp "${DISTRO_DIR}/config/includes.chroot/etc/udev/rules.d/"* config/includes.chr
 cp -r "${DISTRO_DIR}/config/includes.chroot/etc/calamares/"* config/includes.chroot/etc/calamares/
 cp "${DISTRO_DIR}/config/includes.chroot/usr/share/plymouth/themes/chapri-os/"* config/includes.chroot/usr/share/plymouth/themes/chapri-os/
 
-# Embed user's Chapri OS logos for Plymouth, Calamares, and GRUB2 bootloader
+# Embed user's Chapri OS logos for Plymouth, Calamares, and GRUB2/Syslinux bootloaders
 if [ -f "${ROOT_DIR}/public/assets/chapri-circle-logo.png" ]; then
   cp "${ROOT_DIR}/public/assets/chapri-circle-logo.png" config/includes.chroot/usr/share/plymouth/themes/chapri-os/
   cp "${ROOT_DIR}/public/assets/chapri-circle-logo.png" config/includes.chroot/etc/calamares/branding/chapri-os/
 fi
 if [ -f "${ROOT_DIR}/public/assets/aistudio/image_409be93f.png" ]; then
   cp "${ROOT_DIR}/public/assets/aistudio/image_409be93f.png" config/includes.chroot/etc/calamares/branding/chapri-os/chapri-splash.png
-  cp "${ROOT_DIR}/public/assets/aistudio/image_409be93f.png" config/bootloaders/grub-pc/splash.png
+  for bdir in grub-pc isolinux syslinux_common; do
+    if [ -d "config/bootloaders/${bdir}" ]; then
+      rm -f "config/bootloaders/${bdir}/splash.svg"
+      cp "${ROOT_DIR}/public/assets/aistudio/image_409be93f.png" "config/bootloaders/${bdir}/splash.png"
+    fi
+  done
 fi
 
 # Configure LightDM autologin into Chapri OS session + os-release identity

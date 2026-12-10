@@ -33,7 +33,11 @@ Description: Chapri OS Debian Desktop Shell and Session Manager
 EOF
 
 # Bundle server.ts into a standalone CommonJS server.cjs with express included
-npx esbuild "${ROOT_DIR}/server.ts" \
+ESBUILD_BIN="${ROOT_DIR}/node_modules/.bin/esbuild"
+if [ ! -x "${ESBUILD_BIN}" ]; then
+  ESBUILD_BIN="npx --yes esbuild"
+fi
+${ESBUILD_BIN} "${ROOT_DIR}/server.ts" \
   --bundle \
   --platform=node \
   --format=cjs \
