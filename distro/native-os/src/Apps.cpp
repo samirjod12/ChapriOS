@@ -1444,7 +1444,7 @@ MusicApp::MusicApp(QWidget* parent) : QWidget(parent) {
     ctrl->addStretch();
     ctrl->addWidget(prevBtn);
     ctrl->addSpacing(12);
-    ctrl->addWidget(playBtn);
+    ctrl->addWidget(playBtn_);
     ctrl->addSpacing(12);
     ctrl->addWidget(nextBtn);
     ctrl->addStretch();
