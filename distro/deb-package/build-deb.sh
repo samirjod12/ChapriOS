@@ -33,12 +33,12 @@ Version: 1.0.0
 Section: x11
 Priority: optional
 Architecture: amd64
-Depends: libqt6widgets6, libqt6gui6, libqt6svg6, qt6-qpa-plugins, libxcb-cursor0, libxkbcommon-x11-0, libgl1, libx11-6, openbox, lightdm, xterm, x11-xserver-utils, xinput, pciutils, alsa-utils, fonts-inter, fonts-jetbrains-mono, xserver-xorg-core, xserver-xorg-input-libinput, xserver-xorg-input-evdev, xserver-xorg-video-vmware, xdg-utils
-Recommends: chromium, calamares, virtualbox-guest-x11 | spice-vdagent
+Depends: libqt6widgets6, libqt6gui6, libqt6svg6, qt6-qpa-plugins, libxcb-cursor0, libxkbcommon-x11-0, libgl1, libx11-6, openbox, lightdm, xterm, x11-xserver-utils, xinput, pciutils, alsa-utils, fonts-inter, fonts-jetbrains-mono, xserver-xorg-core, xserver-xorg-input-libinput, xserver-xorg-input-evdev, xserver-xorg-video-vmware, xdg-utils, parted, dosfstools, e2fsprogs, rsync
+Recommends: chromium, calamares, network-manager, bluez, rfkill, grub-efi-amd64-bin, grub-pc-bin, squashfs-tools, virtualbox-guest-x11 | spice-vdagent
 Maintainer: Chapri OS Project <maintainers@chapri-os.org>
 Description: Chapri OS Native C++ Qt6 Debian Desktop Environment
  Native C++20 Qt6 desktop environment (chapri-shell) with real POSIX bash PTY terminal,
- native filesystem manager, live /proc monitor, APT package center, and hardware driver tools.
+ native filesystem manager, live /proc monitor, APT package center, portable USB OS installer, and hardware tools.
 EOF
 
 if [ -f "${ROOT_DIR}/public/assets/chapri-circle-logo.png" ]; then
@@ -190,6 +190,196 @@ Icon=chapri-os
 Type=Application
 DesktopNames=ChapriOS
 EOF
+
+cat << 'EOF' > "${PKG_ROOT}/usr/share/applications/chapri-installer.desktop"
+[Desktop Entry]
+Name=Install Chapri OS
+Comment=Install Chapri OS to Disk or Portable USB Pendrive
+Exec=/usr/bin/chapri-shell
+Icon=chapri-os
+Type=Application
+Categories=System;
+EOF
+
+cat << 'USBEFO' > "${PKG_ROOT}/usr/bin/chapri-usb-install"
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Error: chapri-usb-install must be run as root (via sudo)." >&2
+  exit 1
+fi
+
+DEVICE=""
+TARGET_HOST="chapri-portable"
+TARGET_USER="chapri"
+TARGET_PASS="chapri"
+DELETE_ISO=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --device)     DEVICE="${2:-}"; shift 2 ;;
+    --hostname)   TARGET_HOST="${2:-chapri-portable}"; shift 2 ;;
+    --user)       TARGET_USER="${2:-chapri}"; shift 2 ;;
+    --password)   TARGET_PASS="${2:-chapri}"; shift 2 ;;
+    --delete-iso) DELETE_ISO="${2:-}"; shift 2 ;;
+    *) echo "Unknown option: $1" >&2; exit 1 ;;
+  esac
+done
+
+if [ -z "$DEVICE" ] || [ ! -b "$DEVICE" ]; then
+  echo "Error: Target block device '$DEVICE' not found." >&2
+  exit 1
+fi
+
+case "$DEVICE" in
+  /dev/sd[a-z]*|/dev/nvme[0-9]*n[0-9]*|/dev/vd[a-z]*|/dev/mmcblk[0-9]*) ;;
+  *)
+    echo "Error: Refusing unsupported device path '$DEVICE'." >&2
+    exit 1
+    ;;
+esac
+
+ROOT_SRC="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+ROOT_PK="$(lsblk -no PKNAME "$ROOT_SRC" 2>/dev/null || true)"
+if [ -n "$ROOT_PK" ] && [ "/dev/$ROOT_PK" = "$DEVICE" ]; then
+  echo "Error: Refusing to overwrite the active system disk ($DEVICE)." >&2
+  exit 1
+fi
+
+MNT="/mnt/chapri-portable-$$"
+cleanup() {
+  set +e
+  for mp in "$MNT/sys/firmware/efi/efivars" "$MNT/dev/pts" "$MNT/dev" "$MNT/proc" "$MNT/sys" "$MNT/boot/efi" "$MNT"; do
+    if mountpoint -q "$mp" 2>/dev/null; then
+      umount -lf "$mp" 2>/dev/null || true
+    fi
+  done
+  rmdir "$MNT" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+echo "[ 5%] Unmounting existing partitions on $DEVICE..."
+for p in $(lsblk -ln -o PATH "$DEVICE" | tail -n +2); do
+  swapoff "$p" 2>/dev/null || true
+  umount -lf "$p" 2>/dev/null || true
+done
+
+echo "[12%] Partitioning $DEVICE (GPT: BIOS Boot + FAT32 EFI + ext4 Root)..."
+parted -s "$DEVICE" mklabel gpt
+parted -s "$DEVICE" mkpart biosboot 1MiB 3MiB
+parted -s "$DEVICE" set 1 bios_grub on
+parted -s "$DEVICE" mkpart ESP fat32 3MiB 259MiB
+parted -s "$DEVICE" set 2 esp on
+parted -s "$DEVICE" mkpart rootfs ext4 259MiB 100%
+partprobe "$DEVICE" || true
+udevadm settle || sleep 2
+
+if [[ "$DEVICE" == *nvme* ]] || [[ "$DEVICE" == *mmcblk* ]]; then
+  EFI_PART="${DEVICE}p2"
+  ROOT_PART="${DEVICE}p3"
+else
+  EFI_PART="${DEVICE}2"
+  ROOT_PART="${DEVICE}3"
+fi
+
+if [ ! -b "$EFI_PART" ] || [ ! -b "$ROOT_PART" ]; then
+  echo "Error: Expected partitions $EFI_PART and $ROOT_PART did not appear." >&2
+  exit 1
+fi
+
+echo "[22%] Formatting EFI System Partition ($EFI_PART) & Portable ext4 Root ($ROOT_PART)..."
+mkfs.vfat -F32 -n CHAPRI_EFI "$EFI_PART"
+mkfs.ext4 -F -L CHAPRI_OS "$ROOT_PART"
+
+mkdir -p "$MNT"
+mount "$ROOT_PART" "$MNT"
+mkdir -p "$MNT/boot/efi"
+mount "$EFI_PART" "$MNT/boot/efi"
+
+echo "[32%] Installing Chapri OS root filesystem onto $DEVICE..."
+SQUASH=""
+for cand in /run/live/medium/live/filesystem.squashfs /lib/live/mount/medium/live/filesystem.squashfs; do
+  if [ -f "$cand" ]; then
+    SQUASH="$cand"
+    break
+  fi
+done
+
+if [ -n "$SQUASH" ] && command -v unsquashfs >/dev/null 2>&1; then
+  echo "[35%] Extracting Live SquashFS ($SQUASH)..."
+  unsquashfs -f -d "$MNT" "$SQUASH"
+else
+  echo "[35%] Cloning installed Chapri OS system tree..."
+  rsync -aHAX --numeric-ids \
+    --exclude='/dev/*' --exclude='/proc/*' --exclude='/sys/*' \
+    --exclude='/tmp/*' --exclude='/run/*' --exclude='/mnt/*' \
+    --exclude='/media/*' --exclude='/lost+found' --exclude='*.iso' \
+    / "$MNT/"
+fi
+
+echo "[72%] Configuring mounts, hostname, user account & portable system services..."
+mkdir -p "$MNT/dev" "$MNT/dev/pts" "$MNT/proc" "$MNT/sys" "$MNT/run" "$MNT/tmp" "$MNT/mnt" "$MNT/media"
+chmod 1777 "$MNT/tmp"
+
+ROOT_UUID="$(blkid -s UUID -o value "$ROOT_PART")"
+EFI_UUID="$(blkid -s UUID -o value "$EFI_PART")"
+cat << FSTAB > "$MNT/etc/fstab"
+UUID=${ROOT_UUID}  /          ext4  errors=remount-ro,noatime  0  1
+UUID=${EFI_UUID}   /boot/efi  vfat  umask=0077                 0  2
+FSTAB
+
+echo "$TARGET_HOST" > "$MNT/etc/hostname"
+cat << HOSTS > "$MNT/etc/hosts"
+127.0.0.1   localhost
+127.0.1.1   ${TARGET_HOST}
+HOSTS
+
+chroot "$MNT" env TARGET_USER="$TARGET_USER" TARGET_PASS="$TARGET_PASS" /bin/bash -s << 'CHROOTEOF'
+  set -e
+  if ! id "$TARGET_USER" >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,video,audio,plugdev,netdev,bluetooth "$TARGET_USER"
+  fi
+  printf '%s:%s\n' "$TARGET_USER" "$TARGET_PASS" | chpasswd
+  printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$TARGET_USER" > /etc/sudoers.d/chapri-portable
+  chmod 0440 /etc/sudoers.d/chapri-portable
+  systemctl enable NetworkManager 2>/dev/null || true
+  systemctl enable bluetooth 2>/dev/null || true
+  systemctl enable lightdm 2>/dev/null || true
+CHROOTEOF
+
+echo "[85%] Installing dual-mode UEFI + Legacy BIOS GRUB bootloader onto $DEVICE..."
+mount --bind /dev "$MNT/dev"
+mount --bind /dev/pts "$MNT/dev/pts"
+mount -t proc proc "$MNT/proc"
+mount -t sysfs sysfs "$MNT/sys"
+if [ -d /sys/firmware/efi/efivars ]; then
+  mount --bind /sys/firmware/efi/efivars "$MNT/sys/firmware/efi/efivars" || true
+fi
+
+chroot "$MNT" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ChapriOS --removable --no-nvram "$DEVICE" || true
+chroot "$MNT" grub-install --target=i386-pc --recheck "$DEVICE" || true
+chroot "$MNT" update-grub || true
+
+echo "[95%] Verifying portable OS installation & flushing disk buffers..."
+sync
+if [ ! -f "$MNT/usr/bin/chapri-shell" ] || [ ! -d "$MNT/boot/grub" ]; then
+  echo "Error: Verification failed on $MNT (missing bootloader or desktop shell)." >&2
+  exit 1
+fi
+
+if [ -n "$DELETE_ISO" ] && [ -f "$DELETE_ISO" ]; then
+  case "$DELETE_ISO" in
+    *.iso|*.ISO)
+      rm -f "$DELETE_ISO"
+      echo "[98%] Deleted source ISO image ($DELETE_ISO) as requested."
+      ;;
+  esac
+fi
+
+echo "[100%] Portable Chapri OS installation complete on $DEVICE! Safely eject or reboot from USB."
+USBEFO
+chmod 755 "${PKG_ROOT}/usr/bin/chapri-usb-install"
 
 cat << 'EOF' > "${PKG_ROOT}/etc/sudoers.d/chapri"
 chapri ALL=(ALL) NOPASSWD: ALL

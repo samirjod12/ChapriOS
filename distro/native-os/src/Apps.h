@@ -115,17 +115,24 @@ public:
     explicit TerminalApp(const QString& startDir = QString(), QWidget* parent = nullptr);
     ~TerminalApp() override;
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private slots:
     void onPtyReadable();
     void sendInputLine();
 
 private:
     void startShell(const QString& startDir);
+    void syncPtyWindowSize();
     void appendCleanOutput(const QByteArray& raw);
 
     QPlainTextEdit* output_ = nullptr;
     QLineEdit* input_ = nullptr;
     QSocketNotifier* notifier_ = nullptr;
+    QStringList history_;
+    int historyIdx_ = 0;
     int masterFd_ = -1;
     int childPid_ = -1;
 };
@@ -242,6 +249,30 @@ public:
     explicit MailApp(QWidget* parent = nullptr);
 };
 
+class InstallerApp : public QWidget {
+    Q_OBJECT
+public:
+    explicit InstallerApp(const DesktopCustomization* prefs, QWidget* parent = nullptr);
+
+private:
+    void refreshDisks();
+    void startUsbInstall();
+
+    const DesktopCustomization* prefs_ = nullptr;
+    QTableWidget* internalDiskTable_ = nullptr;
+    class QComboBox* usbDriveCombo_ = nullptr;
+    class QCheckBox* showAllDrivesChk_ = nullptr;
+    QLineEdit* hostEdit_ = nullptr;
+    QLineEdit* userEdit_ = nullptr;
+    QLineEdit* passEdit_ = nullptr;
+    class QCheckBox* deleteIsoChk_ = nullptr;
+    QLineEdit* isoPathEdit_ = nullptr;
+    QPushButton* browseIsoBtn_ = nullptr;
+    QPushButton* installUsbBtn_ = nullptr;
+    QProgressBar* progressBar_ = nullptr;
+    QPlainTextEdit* logView_ = nullptr;
+};
+
 class SettingsApp : public QWidget {
     Q_OBJECT
 public:
@@ -252,6 +283,7 @@ public:
         WallpaperRenderer* wallpaperRenderer,
         std::function<void()> onChanged,
         std::function<void()> onLockScreen,
+        std::function<void()> onOpenInstaller = {},
         QWidget* parent = nullptr
     );
     void selectSection(const QString& id);
@@ -261,17 +293,26 @@ protected:
 
 private:
     void refreshLiveSystemPanels();
+    void refreshWifiList();
+    void refreshBluetoothDevices();
 
     SysInfoReader* reader_ = nullptr;
     DesktopCustomization* prefs_ = nullptr;
     WallpaperRenderer* wallpaperRenderer_ = nullptr;
     std::function<void()> onChanged_;
     std::function<void()> onLockScreen_;
+    std::function<void()> onOpenInstaller_;
 
     QLineEdit* sidebarSearch_ = nullptr;
     QList<QPair<QString, QPushButton*>> navButtons_;
     QHash<QString, int> sectionIndex_;
     QStackedWidget* stack_ = nullptr;
+
+    // Wi-Fi & Bluetooth panels
+    QLabel* wifiStatusLbl_ = nullptr;
+    QTableWidget* wifiTable_ = nullptr;
+    QLabel* btStatusLbl_ = nullptr;
+    QTableWidget* btTable_ = nullptr;
 
     // Hardware & Drivers + Monitor live views
     QWidget* inputPad_ = nullptr;

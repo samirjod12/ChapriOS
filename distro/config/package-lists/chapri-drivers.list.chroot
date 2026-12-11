@@ -36,18 +36,26 @@ spice-vdagent
 dkms
 linux-headers-amd64
 
-# Storage, Filesystem & Bus Drivers
+# Storage, Filesystem, Portable USB Install & Bus Drivers
 pciutils
 nvme-cli
 hdparm
 ntfs-3g
 exfatprogs
 dosfstools
+parted
+e2fsprogs
+rsync
+squashfs-tools
+grub-efi-amd64-bin
+grub-pc-bin
+grub2-common
 
 # Audio, Network, Bluetooth & Boot Branding
 network-manager
 wpasupplicant
 bluez
+rfkill
 pipewire-audio
 wireplumber
 plymouth

@@ -68,20 +68,46 @@ inline void sampleBlurred(const QImage& img, double x, double y, double blurPx, 
         sampleBilinear(img, x, y, outR, outG, outB);
         return;
     }
-    static constexpr double taps[9][2] = {
-        {0.0, 0.0}, {0.5, 0.0}, {-0.5, 0.0}, {0.0, 0.5}, {0.0, -0.5},
-        {0.7, 0.7}, {-0.7, 0.7}, {0.7, -0.7}, {-0.7, -0.7}
+    if (blurPx <= 4.5) {
+        static constexpr double taps[9][2] = {
+            {0.0, 0.0}, {0.5, 0.0}, {-0.5, 0.0}, {0.0, 0.5}, {0.0, -0.5},
+            {0.7, 0.7}, {-0.7, 0.7}, {0.7, -0.7}, {-0.7, -0.7}
+        };
+        static constexpr double weights[9] = {
+            0.22, 0.11, 0.11, 0.11, 0.11, 0.085, 0.085, 0.085, 0.085
+        };
+        double sr = 0.0, sg = 0.0, sb = 0.0;
+        for (int i = 0; i < 9; ++i) {
+            double r, g, b;
+            sampleBilinear(img, x + taps[i][0] * blurPx, y + taps[i][1] * blurPx, r, g, b);
+            sr += r * weights[i];
+            sg += g * weights[i];
+            sb += b * weights[i];
+        }
+        outR = sr;
+        outG = sg;
+        outB = sb;
+        return;
+    }
+    // Dual-ring 13-tap Gaussian/frost diffusion for higher blur radii
+    static constexpr double taps13[13][2] = {
+        {0.0, 0.0},
+        {0.42, 0.0}, {-0.42, 0.0}, {0.0, 0.42}, {0.0, -0.42},
+        {0.68, 0.68}, {-0.68, 0.68}, {0.68, -0.68}, {-0.68, -0.68},
+        {1.05, 0.25}, {-1.05, -0.25}, {0.25, -1.05}, {-0.25, 1.05}
     };
-    static constexpr double weights[9] = {
-        0.22, 0.11, 0.11, 0.11, 0.11, 0.085, 0.085, 0.085, 0.085
+    static constexpr double weights13[13] = {
+        0.14, 0.09, 0.09, 0.09, 0.09,
+        0.07, 0.07, 0.07, 0.07,
+        0.055, 0.055, 0.055, 0.055
     };
     double sr = 0.0, sg = 0.0, sb = 0.0;
-    for (int i = 0; i < 9; ++i) {
+    for (int i = 0; i < 13; ++i) {
         double r, g, b;
-        sampleBilinear(img, x + taps[i][0] * blurPx, y + taps[i][1] * blurPx, r, g, b);
-        sr += r * weights[i];
-        sg += g * weights[i];
-        sb += b * weights[i];
+        sampleBilinear(img, x + taps13[i][0] * blurPx, y + taps13[i][1] * blurPx, r, g, b);
+        sr += r * weights13[i];
+        sg += g * weights13[i];
+        sb += b * weights13[i];
     }
     outR = sr;
     outG = sg;
@@ -360,6 +386,80 @@ QImage GlassRenderer::renderMaskedClock(
             int ig = static_cast<int>(clamp01(coreG + add) * ia + 0.5);
             int ib = static_cast<int>(clamp01(coreB + add) * ia + 0.5);
             dst[x] = qRgba(ir, ig, ib, ia);
+        }
+    }
+    return out;
+}
+
+QImage GlassRenderer::renderStencilClock(
+    const QImage& scene,
+    const QRect& clockRect,
+    const QString& timeText
+) {
+    const int w = clockRect.width();
+    const int h = clockRect.height();
+    if (w <= 4 || h <= 4 || scene.isNull()) return {};
+
+    // Build extra-bold frosted stencil mask with crisp vertical stencil cuts through character columns
+    QImage mask(w, h, QImage::Format_ARGB32);
+    mask.fill(Qt::transparent);
+    {
+        QPainter mp(&mask);
+        mp.setRenderHint(QPainter::Antialiasing, true);
+        mp.setRenderHint(QPainter::TextAntialiasing, true);
+        QFont font("Inter", 68, QFont::Black);
+        font.setStyleHint(QFont::SansSerif);
+        font.setPixelSize(92);
+        mp.setFont(font);
+        mp.setPen(QColor(255, 255, 255, 255));
+        mp.drawText(QRect(0, 0, w, h), Qt::AlignCenter, timeText);
+
+        // Apply clean stencil hairline cuts matching the Tahoe Lock Screen photo
+        mp.setCompositionMode(QPainter::CompositionMode_Clear);
+        QFontMetrics fm(font);
+        const int totalW = fm.horizontalAdvance(timeText);
+        int curX = (w - totalW) / 2;
+        for (int i = 0; i < timeText.size(); ++i) {
+            const QChar ch = timeText.at(i);
+            const int cw = fm.horizontalAdvance(ch);
+            if (ch.isDigit()) {
+                const int cx = curX + cw / 2;
+                mp.fillRect(cx - 2, 12, 3, h - 24, Qt::transparent);
+            }
+            curX += cw;
+        }
+    }
+
+    QImage out(w, h, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+
+    const int ox = clockRect.x();
+    const int oy = clockRect.y();
+    for (int y = 0; y < h; ++y) {
+        const QRgb* mRow = reinterpret_cast<const QRgb*>(mask.constScanLine(y));
+        QRgb* dst = reinterpret_cast<QRgb*>(out.scanLine(y));
+        const double sy = oy + y + 0.5;
+        const double vertFade = 0.72 + 0.24 * (1.0 - static_cast<double>(y) / qMax(1, h));
+        for (int x = 0; x < w; ++x) {
+            const int ma = qAlpha(mRow[x]);
+            if (ma < 6) {
+                dst[x] = 0;
+                continue;
+            }
+            double r, g, b;
+            sampleBlurred(scene, ox + x + 0.5, sy, 6.5, r, g, b);
+            // Frosted translucent white blended with blurred wallpaper behind the digits
+            const double alpha = (ma / 255.0) * 0.88;
+            const double fr = clamp01(r * 0.34 + 0.66 * vertFade);
+            const double fg = clamp01(g * 0.34 + 0.68 * vertFade);
+            const double fb = clamp01(b * 0.34 + 0.72 * vertFade);
+            const int ia = static_cast<int>(alpha * 255.0 + 0.5);
+            dst[x] = qRgba(
+                static_cast<int>(fr * ia + 0.5),
+                static_cast<int>(fg * ia + 0.5),
+                static_cast<int>(fb * ia + 0.5),
+                ia
+            );
         }
     }
     return out;

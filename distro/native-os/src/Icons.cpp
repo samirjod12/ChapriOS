@@ -1,9 +1,12 @@
 #include "Icons.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QHash>
+#include <QImage>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSvgRenderer>
 
 #include <cmath>
@@ -15,6 +18,45 @@ namespace {
 QHash<QString, QPixmap>& pixmapCache() {
     static QHash<QString, QPixmap> cache;
     return cache;
+}
+
+QImage loadChapriLogoImage() {
+    static QImage cached;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        const QStringList candidates = {
+            "/usr/share/pixmaps/chapri-circle-logo.png",
+            "/usr/share/icons/hicolor/256x256/apps/chapri-os.png",
+            QCoreApplication::applicationDirPath() + "/../../public/assets/chapri-circle-logo.png",
+            "public/assets/chapri-circle-logo.png"
+        };
+        for (const QString& p : candidates) {
+            if (QFileInfo::exists(p)) {
+                QImage img(p);
+                if (!img.isNull()) {
+                    cached = img;
+                    break;
+                }
+            }
+        }
+    }
+    return cached;
+}
+
+QByteArray chapriCsFallbackSvg(const QString& strokeHex, double strokeOpacity) {
+    return QString(R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="cs-metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="%2"/>
+      <stop offset="50%" stop-color="%1" stop-opacity="%2"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="%2"/>
+    </linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="42" fill="none" stroke="url(#cs-metal)" stroke-width="5.5"/>
+  <path d="M62,31 C53,23 36,24 28,36 C21,46 23,63 35,70 C45,76 58,74 65,65" fill="none" stroke="url(#cs-metal)" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M67,38 C60,33 48,35 45,42 C42,49 59,51 57,59 C55,66 43,68 36,63" fill="none" stroke="url(#cs-metal)" stroke-width="6.5" stroke-linecap="round"/>
+</svg>)SVG").arg(strokeHex).arg(strokeOpacity, 0, 'f', 2).toUtf8();
 }
 
 QPixmap renderSvgString(const QString& cacheKey, const QByteArray& svgData, int size, double dpr) {
@@ -45,22 +87,48 @@ QByteArray appSvgMarkup(const QString& id) {
     if (id == "finder") {
         return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
-    <linearGradient id="ico-finder-left" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#0284C7"/>
+    <linearGradient id="ico-ch-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="52%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#020617"/>
     </linearGradient>
-    <linearGradient id="ico-finder-right" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F0F9FF"/>
-      <stop offset="100%" stop-color="#BAE6FD"/>
+    <radialGradient id="ico-ch-glow" cx="35%" cy="28%" r="68%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ico-ch-silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="50%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#64748B"/>
     </linearGradient>
   </defs>
-  <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#ico-finder-right)"/>
-  <path d="M27,6 H54 C46,35 45,56 54,57 H48 C48,73 50,86 55,94 H27 C15.4,94 6,84.6 6,73 V27 C6,15.4 15.4,6 27,6 Z" fill="url(#ico-finder-left)"/>
-  <path d="M53.5,6 C45.5,35 44.5,56 54,57 H48 C48,73 50,86 54.5,94" fill="none" stroke="#0C4A6E" stroke-opacity="0.22" stroke-width="1.5"/>
-  <rect x="30" y="34" width="4.5" height="10" rx="2.2" fill="#0F172A"/>
-  <rect x="66" y="34" width="4.5" height="10" rx="2.2" fill="#0F172A"/>
-  <path d="M27,65 C37,77 63,77 73,65" fill="none" stroke="#0F172A" stroke-width="4.2" stroke-linecap="round"/>
-  <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
+  <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#ico-ch-bg)"/>
+  <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#ico-ch-glow)"/>
+  <circle cx="50" cy="50" r="29" fill="none" stroke="url(#ico-ch-silver)" stroke-width="4.2"/>
+  <path d="M60,36 C52,29 39,30 33,40 C28,49 30,61 40,67 C48,72 58,70 63,63" fill="none" stroke="url(#ico-ch-silver)" stroke-width="5.6" stroke-linecap="round"/>
+  <path d="M63,41 C57,37 48,39 46,44 C44,49 56,51 55,57 C53,62 44,64 39,60" fill="none" stroke="url(#ico-ch-silver)" stroke-width="4.8" stroke-linecap="round"/>
+  <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.5"/>
+</svg>)SVG";
+    }
+    if (id == "installer") {
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="ico-inst-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="50%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="ico-inst-drv" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#ico-inst-bg)"/>
+  <rect x="27" y="47" width="46" height="33" rx="6" fill="url(#ico-inst-drv)"/>
+  <rect x="36" y="68" width="28" height="4.5" rx="2.2" fill="#0F172A" fill-opacity="0.55"/>
+  <circle cx="63" cy="70.2" r="2.3" fill="#22C55E"/>
+  <path d="M50,20 V44 M38,34 L50,46 L62,34" fill="none" stroke="#38BDF8" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
 </svg>)SVG";
     }
     if (id == "launchpad") {
@@ -417,6 +485,43 @@ QByteArray fileSvgMarkup(const QString& kind, const QString& badgeText) {
 } // namespace
 
 QPixmap Icons::appPixmap(const QString& id, int size, double dpr) {
+    if (id == "finder") {
+        const QImage logoImg = loadChapriLogoImage();
+        if (!logoImg.isNull()) {
+            const QString fullKey = QString("app:finder-png@%1x%2").arg(size).arg(dpr, 0, 'f', 2);
+            auto it = pixmapCache().constFind(fullKey);
+            if (it != pixmapCache().cend()) return it.value();
+
+            const int px = qMax(1, static_cast<int>(std::lround(size * dpr)));
+            QPixmap pm(px, px);
+            pm.fill(Qt::transparent);
+            pm.setDevicePixelRatio(dpr);
+            QPainter p(&pm);
+            p.setRenderHint(QPainter::Antialiasing, true);
+            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            const double pad = size * 0.06;
+            const QRectF sq(pad, pad, size - pad * 2.0, size - pad * 2.0);
+            const double rad = size * 0.21;
+            QLinearGradient bg(sq.topLeft(), sq.bottomRight());
+            bg.setColorAt(0.0, QColor("#1E293B"));
+            bg.setColorAt(0.55, QColor("#0F172A"));
+            bg.setColorAt(1.0, QColor("#020617"));
+            p.setPen(Qt::NoPen);
+            p.setBrush(bg);
+            p.drawRoundedRect(sq, rad, rad);
+
+            const double inset = size * 0.14;
+            QRectF logoR(inset, inset, size - inset * 2.0, size - inset * 2.0);
+            p.drawImage(logoR, logoImg);
+
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(QColor(255, 255, 255, 85), qMax(1.0, size * 0.018)));
+            p.drawRoundedRect(sq.adjusted(0.5, 0.5, -0.5, -0.5), rad, rad);
+            p.end();
+            pixmapCache().insert(fullKey, pm);
+            return pm;
+        }
+    }
     return renderSvgString("app:" + id, appSvgMarkup(id), size, dpr);
 }
 
@@ -428,13 +533,31 @@ QPixmap Icons::filePixmap(const QString& kind, int size, const QString& badgeTex
     return renderSvgString("file:" + kind + ":" + badgeText, fileSvgMarkup(kind, badgeText), size, dpr);
 }
 
-QPixmap Icons::appleLogoPixmap(int size, const QColor& color, double dpr) {
-    const QString hex = color.name(QColor::HexRgb);
-    const QString op = QString::number(color.alphaF(), 'f', 2);
-    QByteArray svg = QString(
-        R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 186"><path fill="%1" fill-opacity="%2" d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.04-7.9-9.19-17.07-12.44-27.51-3.25-10.44-4.88-20.51-4.88-30.2 0-11.22 2.42-20.69 7.26-28.4 4.84-7.71 11.22-13.71 19.12-17.99 7.9-4.29 16.32-6.51 25.25-6.67 4.46 0 10.22 1.38 17.28 4.13 7.06 2.75 11.59 4.15 13.59 4.2 1.56 0 6.54-1.64 14.94-4.91 8.4-3.28 15.49-4.63 21.26-4.07 15.72 1.27 27.54 7.46 35.46 18.58-14.07 8.53-21.02 20.47-20.84 35.81.18 11.96 4.53 21.92 13.06 29.87 3.91 3.74 8.53 6.59 13.86 8.55-1.1 3.29-2.29 6.37-3.57 9.24zM119.22 31.08c0-9.36 3.41-18.08 10.24-26.15 8.21-9.6 18.17-15.16 28.99-15.92.19 1.3.28 2.46.28 3.49 0 9.13-3.66 18.23-10.98 27.32-7.32 9.09-16.81 14.32-28.49 15.69-.03-1.56-.04-3.04-.04-4.43z" transform="translate(0, 13)"/></svg>)SVG"
-    ).arg(hex, op).toUtf8();
-    return renderSvgString("apple:" + hex + ":" + op, svg, size, dpr);
+QPixmap Icons::chapriLogoPixmap(int size, const QColor& tint, double dpr) {
+    const QImage logoImg = loadChapriLogoImage();
+    if (!logoImg.isNull()) {
+        const QString fullKey = QString("chapri-logo:%1@%2x%3").arg(tint.name(QColor::HexArgb)).arg(size).arg(dpr, 0, 'f', 2);
+        auto it = pixmapCache().constFind(fullKey);
+        if (it != pixmapCache().cend()) return it.value();
+
+        const int px = qMax(1, static_cast<int>(std::lround(size * dpr)));
+        QPixmap pm(px, px);
+        pm.fill(Qt::transparent);
+        pm.setDevicePixelRatio(dpr);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.drawImage(QRectF(0, 0, size, size), logoImg);
+        p.end();
+        pixmapCache().insert(fullKey, pm);
+        return pm;
+    }
+
+    const QColor c = tint.isValid() ? tint : QColor("#E4E4E7");
+    const QString hex = c.name(QColor::HexRgb);
+    const double op = c.alphaF();
+    return renderSvgString(QString("chapri-svg:%1:%2").arg(hex).arg(op, 0, 'f', 2),
+                           chapriCsFallbackSvg(hex, op), size, dpr);
 }
 
 QString Icons::fileKindForPath(const QString& path) {

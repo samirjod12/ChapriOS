@@ -6,6 +6,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QRect>
+#include <QTimer>
 #include <QWidget>
 
 #include <functional>
@@ -50,6 +51,7 @@ signals:
     void focusRequested(chapri::GlassWindow* win);
     void minimizeRequested(chapri::GlassWindow* win);
     void closeRequested(chapri::GlassWindow* win);
+    void snapPreviewChanged(const QRect& previewRect, bool visible);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -73,6 +75,8 @@ private:
     void updateCursorForPos(const QPoint& pos);
     void rebuildButtonStyle();
     void rebuildGlassCache();
+    void scheduleGlassRebuild();
+    QRect computeSnapRect(const QPoint& localCursorPos) const;
 
     QString instanceId_;
     QString appKey_;
@@ -94,15 +98,18 @@ private:
     bool focused_ = true;
     bool minimized_ = false;
     bool maximized_ = false;
+    bool snapped_ = false;
     QRect normalGeom_;
     QRect safeArea_;
 
     bool dragging_ = false;
     QPoint dragOffset_;
+    QRect pendingSnapRect_;
     int resizeEdges_ = EdgeNone;
     QPoint resizeStartGlobal_;
     QRect resizeStartGeom_;
 
+    QTimer* glassDebounceTimer_ = nullptr;
     QImage glassFrameCache_;
     QRect lastGlassGeom_;
     QString lastGlassSig_;

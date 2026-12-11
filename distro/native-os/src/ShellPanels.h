@@ -60,9 +60,9 @@ private:
     ShellCallbacks cb_;
 
     QString activeAppKey_ = "finder";
-    QString activeAppTitle_ = "Thunar";
+    QString activeAppTitle_ = "Chapri Files";
 
-    QPushButton* appleBtn_ = nullptr;
+    QPushButton* chapriBtn_ = nullptr;
     QLabel* activeIconLbl_ = nullptr;
     QLabel* activeTitleLbl_ = nullptr;
     QList<QPushButton*> menuBtns_;
@@ -101,6 +101,7 @@ public:
     void toggleControlCenter();
     void activateLockScreen();
     void restartShellEffects();
+    void changeScreenResolution(const QString& mode);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -117,7 +118,9 @@ protected:
 private:
     QRect safeWindowArea() const;
     QRect dockOuterRect() const;
+    QRect currentClockRect() const;
     QRect iconRectAt(const DesktopItem& item) const;
+    QPoint snapPointToGrid(const QPoint& rawPos, const QSet<QString>& excludeIds, const QSet<qint64>& extraOccupied = {}) const;
     int hitTestDesktopIcon(const QPoint& pt) const;
     int hitTestDockItem(const QPoint& pt) const;
     void updateDockMagnification();
@@ -126,7 +129,7 @@ private:
     void focusWindow(GlassWindow* win);
     void updateTopBarForActiveWindow();
     void refreshTrashCount();
-    void showDesktopContextMenu(const QPoint& globalPos, int iconIdx);
+    void showDesktopContextMenu(const QPoint& globalPos, int iconIdx, bool onClock = false);
     void createNewFolderOnDesktop();
     void createNewFileOnDesktop();
     void pasteClipboardToDesktop();
@@ -147,10 +150,12 @@ private:
     QTimer* clockTimer_ = nullptr;
     QTimer* dockAnimTimer_ = nullptr;
 
-    // Clock glass cache
+    // Clock glass cache & dragging
     QImage clockCache_;
     QString lastClockTime_;
     QString lastClockSig_;
+    bool draggingClock_ = false;
+    QPoint clockDragOffset_;
 
     // Dock state
     struct DockSlot {
@@ -185,6 +190,10 @@ private:
     bool draggingIcons_ = false;
     QPoint iconDragStart_;
     QHash<QString, QPoint> dragInitialPositions_;
+
+    // Windows-style edge snap preview overlay
+    QRect snapPreviewRect_;
+    bool snapPreviewVisible_ = false;
 
     // Managed windows
     QList<GlassWindow*> windows_;

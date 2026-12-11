@@ -9,6 +9,7 @@
 #include <QClipboard>
 #include <QColor>
 #include <QContextMenuEvent>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
@@ -35,6 +36,7 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QResizeEvent>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSlider>
@@ -67,6 +69,230 @@ QScreen* primaryScreenSafe() {
     return QGuiApplication::primaryScreen();
 }
 
+qint64 encodeGridCell(int col, int row) {
+    return (static_cast<qint64>(col) << 32) | static_cast<quint32>(row);
+}
+
+class LockScreenOverlay : public QWidget {
+public:
+    LockScreenOverlay(
+        DesktopCustomization* prefs,
+        WallpaperRenderer* wp,
+        SysInfoReader* reader,
+        std::function<void()> onUnlock,
+        QWidget* parent = nullptr
+    )
+        : QWidget(parent)
+        , prefs_(prefs)
+        , wp_(wp)
+        , reader_(reader)
+        , onUnlock_(std::move(onUnlock)) {
+        setFocusPolicy(Qt::StrongFocus);
+        setAttribute(Qt::WA_StyledBackground, false);
+
+        auto* root = new QVBoxLayout(this);
+        root->setContentsMargins(24, 24, 24, 34);
+        root->setSpacing(6);
+        root->addStretch(1);
+
+        // Bottom-center circular avatar (Chapri OS emblem)
+        avatarLbl_ = new QLabel(this);
+        avatarLbl_->setFixedSize(46, 46);
+        avatarLbl_->setAlignment(Qt::AlignCenter);
+        {
+            QPixmap circlePx(46, 46);
+            circlePx.fill(Qt::transparent);
+            QPainter ap(&circlePx);
+            ap.setRenderHint(QPainter::Antialiasing, true);
+            ap.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            QPainterPath clip;
+            clip.addEllipse(1, 1, 44, 44);
+            ap.setClipPath(clip);
+            ap.fillRect(0, 0, 46, 46, QColor(15, 23, 42, 225));
+            QPixmap logo = Icons::chapriLogoPixmap(36);
+            ap.drawPixmap(5, 5, 36, 36, logo);
+            ap.setClipping(false);
+            ap.setPen(QPen(QColor(255, 255, 255, 175), 1.4));
+            ap.drawEllipse(1, 1, 44, 44);
+            avatarLbl_->setPixmap(circlePx);
+        }
+        root->addWidget(avatarLbl_, 0, Qt::AlignHCenter);
+
+        QString userDisplay = (prefs_ && !prefs_->lockDisplayName.trimmed().isEmpty())
+            ? prefs_->lockDisplayName.trimmed()
+            : qEnvironmentVariable("USER", "chapri");
+        nameLbl_ = new QLabel(userDisplay, this);
+        nameLbl_->setAlignment(Qt::AlignCenter);
+        nameLbl_->setStyleSheet("color: #FFFFFF; font-family: 'Inter', sans-serif; font-size: 13px; font-weight: 700; background: transparent;");
+        root->addWidget(nameLbl_, 0, Qt::AlignHCenter);
+
+        const bool hasPass = prefs_ && !prefs_->lockPasswordHash.isEmpty();
+        if (hasPass) {
+            auto* row = new QHBoxLayout();
+            row->setSpacing(6);
+            passEdit_ = new QLineEdit(this);
+            passEdit_->setEchoMode(QLineEdit::Password);
+            passEdit_->setPlaceholderText("Enter Password");
+            passEdit_->setFixedSize(190, 30);
+            passEdit_->setAlignment(Qt::AlignCenter);
+            passEdit_->setStyleSheet(
+                "QLineEdit { background: rgba(255,255,255,0.22); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.40); "
+                "border-radius: 15px; padding: 0 12px; font-family: 'Inter', sans-serif; font-size: 12px; }"
+                "QLineEdit:focus { border: 1.5px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.28); }"
+            );
+            auto* goBtn = new QPushButton("→", this);
+            goBtn->setFixedSize(30, 30);
+            goBtn->setCursor(Qt::PointingHandCursor);
+            goBtn->setStyleSheet(
+                "QPushButton { background: rgba(255,255,255,0.24); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.38); "
+                "border-radius: 15px; font-weight: 700; font-size: 13px; }"
+                "QPushButton:hover { background: rgba(59,130,246,0.85); }"
+            );
+            row->addWidget(passEdit_);
+            row->addWidget(goBtn);
+            root->addLayout(row);
+            root->setAlignment(row, Qt::AlignHCenter);
+
+            errLbl_ = new QLabel(this);
+            errLbl_->setAlignment(Qt::AlignCenter);
+            errLbl_->setStyleSheet("color: #FCA5A5; font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 600; background: transparent;");
+            errLbl_->hide();
+            root->addWidget(errLbl_, 0, Qt::AlignHCenter);
+
+            auto verify = [this]() {
+                if (!prefs_ || !passEdit_) return;
+                QByteArray hash = QCryptographicHash::hash(passEdit_->text().toUtf8(), QCryptographicHash::Sha256).toHex();
+                if (QString::fromLatin1(hash) == prefs_->lockPasswordHash) {
+                    if (onUnlock_) onUnlock_();
+                } else {
+                    passEdit_->clear();
+                    if (errLbl_) {
+                        errLbl_->setText("Incorrect password — try again");
+                        errLbl_->show();
+                    }
+                    passEdit_->setFocus();
+                }
+            };
+            connect(passEdit_, &QLineEdit::returnPressed, this, verify);
+            connect(goBtn, &QPushButton::clicked, this, verify);
+        } else {
+            auto* hintBtn = new QPushButton("Click or Press Enter to Unlock", this);
+            hintBtn->setCursor(Qt::PointingHandCursor);
+            hintBtn->setStyleSheet(
+                "QPushButton { background: rgba(255,255,255,0.16); color: rgba(255,255,255,0.92); "
+                "border: 1px solid rgba(255,255,255,0.28); border-radius: 14px; padding: 5px 16px; "
+                "font-family: 'Inter', sans-serif; font-size: 11px; font-weight: 500; }"
+                "QPushButton:hover { background: rgba(255,255,255,0.28); }"
+            );
+            connect(hintBtn, &QPushButton::clicked, this, [this]() {
+                if (onUnlock_) onUnlock_();
+            });
+            root->addWidget(hintBtn, 0, Qt::AlignHCenter);
+        }
+
+        refreshTimer_ = new QTimer(this);
+        connect(refreshTimer_, &QTimer::timeout, this, [this]() {
+            clockCache_ = QImage();
+            update();
+        });
+        refreshTimer_->start(5000);
+    }
+
+    void focusInput() {
+        if (passEdit_) passEdit_->setFocus();
+        else setFocus();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        if (!prefs_ || !wp_) return;
+        const QImage& scene = wp_->renderToScene(size(), prefs_->lockWallpaper, prefs_->lockCustomWallpaperPath);
+
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        p.drawImage(rect(), scene);
+
+        // Top-right subtle status indicators (matching reference: U.S., battery, Wi-Fi)
+        QFont statFont("Inter", 11, QFont::DemiBold);
+        p.setFont(statFont);
+        p.setPen(QColor(255, 255, 255, 235));
+        int rx = width() - 18;
+        // Wi-Fi arcs
+        p.setPen(QPen(QColor(255, 255, 255, 235), 1.4, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(rx - 15, 12, 14, 14, 45 * 16, 90 * 16);
+        p.drawArc(rx - 12, 15, 8, 8, 45 * 16, 90 * 16);
+        p.setBrush(QColor(255, 255, 255, 240));
+        p.drawEllipse(rx - 9, 20, 2, 2);
+        rx -= 26;
+
+        // Battery outline + fill
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(255, 255, 255, 215), 1.1));
+        p.drawRoundedRect(rx - 20, 13, 18, 10, 2.5, 2.5);
+        p.fillRect(rx - 2, 16, 2, 4, QColor(255, 255, 255, 200));
+        int batPct = reader_ ? qBound(10, reader_->batteryPercent(), 100) : 92;
+        p.fillRect(rx - 18, 15, qMax(2, (14 * batPct) / 100), 6, QColor(255, 255, 255, 230));
+        rx -= 28;
+
+        p.setPen(QColor(255, 255, 255, 230));
+        p.drawText(QRect(rx - 36, 9, 32, 18), Qt::AlignRight | Qt::AlignVCenter, "U.S.");
+
+        // Upper-center Date + Large Translucent Stencil/Glass Clock
+        QDateTime now = QDateTime::currentDateTime();
+        QString dateStr = QLocale::c().toString(now, "ddd MMM d");
+        QString timeStr = now.toString(prefs_->clockFormat24h ? "HH:mm" : "h:mm");
+
+        int dateY = qBound(42, height() / 12, 76);
+        p.setFont(QFont("Inter", 15, QFont::DemiBold));
+        p.setPen(QColor(0, 0, 0, 95));
+        p.drawText(QRect(0, dateY + 1, width(), 24), Qt::AlignCenter, dateStr);
+        p.setPen(QColor(255, 255, 255, 238));
+        p.drawText(QRect(0, dateY, width(), 24), Qt::AlignCenter, dateStr);
+
+        QRect clockRect((width() - 320) / 2, dateY + 22, 320, 96);
+        QString sig = QString("%1_%2_%3_%4")
+            .arg(timeStr).arg(width()).arg(static_cast<int>(prefs_->lockWallpaper)).arg(prefs_->lockClockStyle);
+        if (clockCache_.isNull() || sig != lastClockSig_) {
+            if (prefs_->lockClockStyle == "glass") {
+                clockCache_ = GlassRenderer::renderMaskedClock(scene, clockRect, timeStr, prefs_->glass);
+            } else {
+                clockCache_ = GlassRenderer::renderStencilClock(scene, clockRect, timeStr);
+            }
+            lastClockSig_ = sig;
+        }
+        p.drawImage(clockRect.topLeft(), clockCache_);
+    }
+
+    void resizeEvent(QResizeEvent* event) override {
+        QWidget::resizeEvent(event);
+        clockCache_ = QImage();
+        lastClockSig_.clear();
+    }
+
+    void keyPressEvent(QKeyEvent* event) override {
+        if ((!prefs_ || prefs_->lockPasswordHash.isEmpty()) &&
+            (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter || event->key() == Qt::Key_Space)) {
+            if (onUnlock_) onUnlock_();
+            return;
+        }
+        QWidget::keyPressEvent(event);
+    }
+
+private:
+    DesktopCustomization* prefs_ = nullptr;
+    WallpaperRenderer* wp_ = nullptr;
+    SysInfoReader* reader_ = nullptr;
+    std::function<void()> onUnlock_;
+    QLabel* avatarLbl_ = nullptr;
+    QLabel* nameLbl_ = nullptr;
+    QLineEdit* passEdit_ = nullptr;
+    QLabel* errLbl_ = nullptr;
+    QTimer* refreshTimer_ = nullptr;
+    QImage clockCache_;
+    QString lastClockSig_;
+};
+
 } // namespace
 
 // ============================================================================
@@ -95,15 +321,16 @@ TopBar::TopBar(
     lay->setContentsMargins(10, 0, 12, 0);
     lay->setSpacing(4);
 
-    appleBtn_ = new QPushButton(this);
-    appleBtn_->setFixedSize(26, 22);
-    appleBtn_->setCursor(Qt::PointingHandCursor);
+    chapriBtn_ = new QPushButton(this);
+    chapriBtn_->setFixedSize(28, 22);
+    chapriBtn_->setCursor(Qt::PointingHandCursor);
+    chapriBtn_->setToolTip("Chapri OS Menu");
 
     activeIconLbl_ = new QLabel(this);
     activeIconLbl_->setFixedSize(16, 16);
-    activeTitleLbl_ = new QLabel("Thunar", this);
+    activeTitleLbl_ = new QLabel("Chapri Files", this);
 
-    lay->addWidget(appleBtn_);
+    lay->addWidget(chapriBtn_);
     lay->addSpacing(2);
     lay->addWidget(activeIconLbl_);
     lay->addWidget(activeTitleLbl_);
@@ -145,11 +372,14 @@ TopBar::TopBar(
     lay->addSpacing(6);
     lay->addWidget(dateTimeLbl_);
 
-    // Apple Menu
-    connect(appleBtn_, &QPushButton::clicked, this, [this]() {
+    // Chapri OS Menu
+    connect(chapriBtn_, &QPushButton::clicked, this, [this]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        connect(m.addAction("About This Linux"), &QAction::triggered, this, [this]() { if (cb_.showAbout) cb_.showAbout(); });
+        connect(m.addAction("About Chapri OS"), &QAction::triggered, this, [this]() { if (cb_.showAbout) cb_.showAbout(); });
+        connect(m.addAction("Install Chapri OS (Disk / USB)..."), &QAction::triggered, this, [this]() {
+            if (cb_.launchApp) cb_.launchApp("installer", "");
+        });
         m.addSeparator();
         connect(m.addAction("Customize Glass, Dock & Bar..."), &QAction::triggered, this, [this]() {
             if (cb_.launchApp) cb_.launchApp("settings", "customize");
@@ -167,13 +397,13 @@ TopBar::TopBar(
         connect(m.addAction("Lock Screen"), &QAction::triggered, this, [this]() {
             if (cb_.lockScreen) cb_.lockScreen();
         });
-        m.exec(appleBtn_->mapToGlobal(QPoint(0, height())));
+        m.exec(chapriBtn_->mapToGlobal(QPoint(0, height())));
     });
 
     connect(fileBtn, &QPushButton::clicked, this, [this, fileBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        connect(m.addAction("New Thunar Window"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
+        connect(m.addAction("New Chapri Files Window"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
         connect(m.addAction("Open Terminal"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("terminal", ""); });
         m.exec(fileBtn->mapToGlobal(QPoint(0, height())));
     });
@@ -187,8 +417,9 @@ TopBar::TopBar(
     connect(goBtn, &QPushButton::clicked, this, [this, goBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        connect(m.addAction("Thunar"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
+        connect(m.addAction("Chapri Files"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
         connect(m.addAction("Applications"), &QAction::triggered, this, [this]() { if (cb_.toggleLaunchpad) cb_.toggleLaunchpad(); });
+        connect(m.addAction("Install Chapri OS"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("installer", ""); });
         connect(m.addAction("Firefox"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("safari", ""); });
         connect(m.addAction("gThumb"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("photos", ""); });
         m.exec(goBtn->mapToGlobal(QPoint(0, height())));
@@ -264,7 +495,7 @@ TopBar::TopBar(
     connect(timer_, &QTimer::timeout, this, &TopBar::updateClockAndStats);
     timer_->start(5000);
 
-    setActiveApp("finder", "Thunar");
+    setActiveApp("finder", "Chapri Files");
     updateClockAndStats();
     rebuildBarStyle();
 }
@@ -291,9 +522,9 @@ void TopBar::refreshAppearance() {
 void TopBar::rebuildBarStyle() {
     const bool dark = !prefs_ || prefs_->darkMode || prefs_->topBarGlassType == GlassType::Smoked;
     const QColor textCol = dark ? QColor("#FFFFFF") : QColor("#18181B");
-    if (appleBtn_) {
-        appleBtn_->setIcon(QIcon(Icons::appleLogoPixmap(14, textCol)));
-        appleBtn_->setIconSize(QSize(14, 14));
+    if (chapriBtn_) {
+        chapriBtn_->setIcon(QIcon(Icons::chapriLogoPixmap(16, textCol)));
+        chapriBtn_->setIconSize(QSize(16, 16));
     }
 
     const QString txtHex = dark ? "#FFFFFF" : "#18181B";
@@ -303,7 +534,7 @@ void TopBar::rebuildBarStyle() {
         "QPushButton:hover { background: %2; }"
     ).arg(txtHex, hovBg);
 
-    if (appleBtn_) appleBtn_->setStyleSheet(btnCss);
+    if (chapriBtn_) chapriBtn_->setStyleSheet(btnCss);
     for (auto* b : menuBtns_) b->setStyleSheet(btnCss);
     for (auto* b : {restartBtn_, searchBtn_, wifiBtn_, soundBtn_, ccBtn_}) b->setStyleSheet(btnCss);
 
@@ -390,7 +621,8 @@ DesktopSurface::DesktopSurface(
 
     clockTimer_ = new QTimer(this);
     connect(clockTimer_, &QTimer::timeout, this, [this]() {
-        QString cur = QTime::currentTime().toString("HH:mm");
+        QString fmt = (prefs_ && !prefs_->clockFormat24h) ? "h:mm AP" : "HH:mm";
+        QString cur = QTime::currentTime().toString(fmt);
         if (cur != lastClockTime_) {
             clockCache_ = QImage();
             update();
@@ -422,6 +654,9 @@ void DesktopSurface::resizeEvent(QResizeEvent* event) {
     for (auto* w : windows_) {
         w->updateDesktopBounds(safeWindowArea());
     }
+    if (lockScreenOverlay_) lockScreenOverlay_->setGeometry(rect());
+    if (launchpadOverlay_) launchpadOverlay_->setGeometry(rect());
+    if (spotlightOverlay_) spotlightOverlay_->setGeometry(rect());
     update();
 }
 
@@ -434,8 +669,12 @@ QRect DesktopSurface::safeWindowArea() const {
 void DesktopSurface::applyCustomization() {
     if (topBar_) topBar_->refreshAppearance();
     clockCache_ = QImage();
+    lastClockSig_.clear();
     dockGlassCache_ = QImage();
+    lastDockSig_.clear();
     pillCache_ = QImage();
+    layoutDesktopDefaults();
+    updateDockMagnification();
     for (auto* w : windows_) {
         w->refreshGlass();
     }
@@ -477,6 +716,14 @@ void DesktopSurface::reloadDesktopIcons() {
         items_.append(it);
     }
 
+    DesktopItem instApp;
+    instApp.id = "virtual://installer";
+    instApp.label = "Install Chapri OS";
+    instApp.iconKind = "app:installer";
+    instApp.appLaunch = "installer";
+    instApp.isVirtual = true;
+    items_.append(instApp);
+
     DesktopItem lgApp;
     lgApp.id = "virtual://liquidglass";
     lgApp.label = "Liquid Glass Studio";
@@ -490,24 +737,79 @@ void DesktopSurface::reloadDesktopIcons() {
     update();
 }
 
-void DesktopSurface::layoutDesktopDefaults() {
+QPoint DesktopSurface::snapPointToGrid(const QPoint& rawPos, const QSet<QString>& excludeIds, const QSet<qint64>& extraOccupied) const {
+    const int leftMargin = 16;
     const int topStart = (prefs_ ? prefs_->topBarHeight : 28) + 22;
-    const int slotH = 104;
-    const int slotW = 94;
-    const int rightX = qMax(24, width() - slotW - 18);
-    int maxRows = qMax(1, (height() - topStart - 96) / slotH);
+    const int cell = prefs_ ? qBound(84, prefs_->desktopGridCell, 140) : 104;
+    const int maxCols = qMax(1, (width() - leftMargin - 16) / cell);
+    const int maxRows = qMax(1, (height() - topStart - 96) / cell);
 
+    QSet<qint64> occupied = extraOccupied;
+    for (const auto& it : items_) {
+        if (excludeIds.contains(it.id)) continue;
+        int c = qBound(0, static_cast<int>(std::lround(static_cast<double>(it.pos.x() - leftMargin) / cell)), maxCols - 1);
+        int r = qBound(0, static_cast<int>(std::lround(static_cast<double>(it.pos.y() - topStart) / cell)), maxRows - 1);
+        occupied.insert(encodeGridCell(c, r));
+    }
+
+    int targetCol = qBound(0, static_cast<int>(std::lround(static_cast<double>(rawPos.x() - leftMargin) / cell)), maxCols - 1);
+    int targetRow = qBound(0, static_cast<int>(std::lround(static_cast<double>(rawPos.y() - topStart) / cell)), maxRows - 1);
+
+    if (!occupied.contains(encodeGridCell(targetCol, targetRow))) {
+        return QPoint(leftMargin + targetCol * cell, topStart + targetRow * cell);
+    }
+
+    int maxRadius = qMax(maxCols, maxRows);
+    for (int rad = 1; rad <= maxRadius; ++rad) {
+        for (int dc = -rad; dc <= rad; ++dc) {
+            for (int dr = -rad; dr <= rad; ++dr) {
+                if (qMax(std::abs(dc), std::abs(dr)) != rad) continue;
+                int nc = targetCol + dc;
+                int nr = targetRow + dr;
+                if (nc < 0 || nc >= maxCols || nr < 0 || nr >= maxRows) continue;
+                if (!occupied.contains(encodeGridCell(nc, nr))) {
+                    return QPoint(leftMargin + nc * cell, topStart + nr * cell);
+                }
+            }
+        }
+    }
+
+    return QPoint(leftMargin + targetCol * cell, topStart + targetRow * cell);
+}
+
+void DesktopSurface::layoutDesktopDefaults() {
+    const int leftMargin = 16;
+    const int topStart = (prefs_ ? prefs_->topBarHeight : 28) + 22;
+    const int cell = prefs_ ? qBound(84, prefs_->desktopGridCell, 140) : 104;
+    const int maxCols = qMax(1, (width() - leftMargin - 16) / cell);
+    const int maxRows = qMax(1, (height() - topStart - 96) / cell);
+
+    QSet<qint64> usedCells;
     for (int i = 0; i < items_.size(); ++i) {
         auto& item = items_[i];
         if (savedPositions_.contains(item.id)) {
             QPoint p = savedPositions_.value(item.id);
-            p.setX(qBound(12, p.x(), qMax(12, width() - slotW - 8)));
+            p.setX(qBound(12, p.x(), qMax(12, width() - 102)));
             p.setY(qBound(topStart - 10, p.y(), qMax(topStart, height() - 165)));
+            if (prefs_ && prefs_->desktopGridSnap) {
+                int c = qBound(0, static_cast<int>(std::lround(static_cast<double>(p.x() - leftMargin) / cell)), maxCols - 1);
+                int r = qBound(0, static_cast<int>(std::lround(static_cast<double>(p.y() - topStart) / cell)), maxRows - 1);
+                if (!usedCells.contains(encodeGridCell(c, r))) {
+                    p = QPoint(leftMargin + c * cell, topStart + r * cell);
+                    usedCells.insert(encodeGridCell(c, r));
+                }
+            }
             item.pos = p;
         } else {
-            int col = i / maxRows;
-            int row = i % maxRows;
-            item.pos = QPoint(qMax(16, rightX - col * (slotW + 10)), topStart + row * slotH);
+            int colIdx = i / maxRows;
+            int rowIdx = i % maxRows;
+            int c = qBound(0, maxCols - 1 - colIdx, maxCols - 1);
+            int r = qBound(0, rowIdx, maxRows - 1);
+            while (usedCells.contains(encodeGridCell(c, r)) && c > 0) {
+                --c;
+            }
+            usedCells.insert(encodeGridCell(c, r));
+            item.pos = QPoint(leftMargin + c * cell, topStart + r * cell);
         }
     }
 }
@@ -634,6 +936,30 @@ int DesktopSurface::hitTestDockItem(const QPoint& pt) const {
     return -1;
 }
 
+QRect DesktopSurface::currentClockRect() const {
+    const int w = 320;
+    const int h = 96;
+    const int topBarH = prefs_ ? prefs_->topBarHeight : 28;
+    const QString pl = prefs_ ? prefs_->clockPlacement : "top-center";
+    int x = (width() - w) / 2;
+    int y = topBarH + 108;
+
+    if (pl == "top-left") {
+        x = 28;
+        y = topBarH + 56;
+    } else if (pl == "top-right") {
+        x = qMax(24, width() - w - 130);
+        y = topBarH + 56;
+    } else if (pl == "center") {
+        x = (width() - w) / 2;
+        y = qMax(topBarH + 56, (height() - h) / 2 - 24);
+    } else if (pl == "custom" && prefs_ && prefs_->clockPos.x() >= 0 && prefs_->clockPos.y() >= 0) {
+        x = qBound(12, prefs_->clockPos.x(), qMax(12, width() - w - 12));
+        y = qBound(topBarH + 34, prefs_->clockPos.y(), qMax(topBarH + 34, height() - 180));
+    }
+    return QRect(x, y, w, h);
+}
+
 void DesktopSurface::paintEvent(QPaintEvent*) {
     if (!prefs_ || !wp_) return;
     const QImage& scene = wp_->renderToScene(size(), prefs_->wallpaper, prefs_->customWallpaperPath);
@@ -643,22 +969,30 @@ void DesktopSurface::paintEvent(QPaintEvent*) {
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
     p.drawImage(rect(), scene);
 
-    // 1. Liquid Glass Clock (exact match: "11 Friday" + 84px refracted HH:mm)
-    {
+    // 1. Movable, Removable, Customizable Desktop Clock
+    if (prefs_->showClock) {
         QDateTime now = QDateTime::currentDateTime();
-        QString timeStr = now.toString("HH:mm");
+        QString timeStr = now.toString(prefs_->clockFormat24h ? "HH:mm" : "h:mm");
         QString dateStr = QString("%1  %2").arg(now.date().day()).arg(QLocale().dayName(now.date().dayOfWeek()));
+        if (!prefs_->clockFormat24h) dateStr += now.toString("  AP");
 
-        int topOffset = (prefs_ ? prefs_->topBarHeight : 28) + 84;
+        QRect clockRect = currentClockRect();
         p.setFont(QFont("Inter", 13, QFont::DemiBold));
-        p.setPen(QColor(255, 255, 255, 118));
-        p.drawText(QRect(0, topOffset, width(), 24), Qt::AlignCenter, dateStr);
+        p.setPen(QColor(255, 255, 255, 138));
+        p.drawText(QRect(clockRect.x(), clockRect.top() - 24, clockRect.width(), 22), Qt::AlignCenter, dateStr);
 
-        QRect clockRect((width() - 320) / 2, topOffset + 24, 320, 96);
-        QString sig = QString("%1_%2_%3").arg(timeStr).arg(width()).arg(static_cast<int>(prefs_->wallpaper));
+        QString sig = QString("%1_%2_%3_%4_%5_%6")
+            .arg(timeStr).arg(clockRect.x()).arg(clockRect.y())
+            .arg(static_cast<int>(prefs_->wallpaper))
+            .arg(prefs_->clockStyle)
+            .arg(prefs_->glass.refraction, 0, 'f', 2);
         if (clockCache_.isNull() || sig != lastClockSig_) {
-            clockCache_ = GlassRenderer::renderMaskedClock(scene, clockRect, timeStr, prefs_->glass);
-            lastClockTime_ = timeStr;
+            if (prefs_->clockStyle == "stencil") {
+                clockCache_ = GlassRenderer::renderStencilClock(scene, clockRect, timeStr);
+            } else {
+                clockCache_ = GlassRenderer::renderMaskedClock(scene, clockRect, timeStr, prefs_->glass);
+            }
+            lastClockTime_ = now.toString(prefs_->clockFormat24h ? "HH:mm" : "h:mm AP");
             lastClockSig_ = sig;
         }
         p.drawImage(clockRect.topLeft(), clockCache_);
@@ -788,6 +1122,13 @@ void DesktopSurface::paintEvent(QPaintEvent*) {
         p.setPen(QPen(QColor(59, 130, 246, 225), 1.5));
         p.drawRoundedRect(mr, 3, 3);
     }
+
+    // 6. Windows-style Edge Snap Preview Overlay
+    if (snapPreviewVisible_ && snapPreviewRect_.isValid()) {
+        p.setBrush(QColor(59, 130, 246, 48));
+        p.setPen(QPen(QColor(147, 197, 253, 215), 2.0));
+        p.drawRoundedRect(snapPreviewRect_.adjusted(4, 4, -4, -4), 14, 14);
+    }
 }
 
 bool DesktopSurface::eventFilter(QObject* watched, QEvent* event) {
@@ -853,7 +1194,15 @@ void DesktopSurface::mousePressEvent(QMouseEvent* event) {
             return;
         }
 
-        // 4. Empty Desktop -> Start Windows-style Blue Box Selection
+        // 4. Check Draggable Desktop Clock
+        if (prefs_ && prefs_->showClock && currentClockRect().adjusted(-12, -26, 12, 6).contains(pt)) {
+            draggingClock_ = true;
+            clockDragOffset_ = pt - currentClockRect().topLeft();
+            setCursor(Qt::ClosedHandCursor);
+            return;
+        }
+
+        // 5. Empty Desktop -> Start Windows-style Blue Box Selection
         if (!(event->modifiers() & Qt::ControlModifier)) {
             selectedIds_.clear();
         }
@@ -874,6 +1223,18 @@ void DesktopSurface::mouseMoveEvent(QMouseEvent* event) {
         dockHovered_ = nowDockHover;
         dockMousePos_ = pt;
         update();
+    }
+
+    if (draggingClock_ && prefs_) {
+        QPoint np = pt - clockDragOffset_;
+        int minTop = prefs_->topBarHeight + 34;
+        np.setX(qBound(12, np.x(), qMax(12, width() - 332)));
+        np.setY(qBound(minTop, np.y(), qMax(minTop, height() - 180)));
+        prefs_->clockPlacement = "custom";
+        prefs_->clockPos = np;
+        clockCache_ = QImage();
+        update();
+        return;
     }
 
     if (draggingPill_) {
@@ -922,6 +1283,13 @@ void DesktopSurface::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void DesktopSurface::mouseReleaseEvent(QMouseEvent* event) {
+    if (draggingClock_) {
+        draggingClock_ = false;
+        setCursor(Qt::ArrowCursor);
+        if (prefs_) prefs_->save();
+        update();
+    }
+
     if (draggingPill_) {
         draggingPill_ = false;
         setCursor(Qt::ArrowCursor);
@@ -944,9 +1312,27 @@ void DesktopSurface::mouseReleaseEvent(QMouseEvent* event) {
                 return;
             }
         }
-        for (const auto& item : items_) {
-            if (selectedIds_.contains(item.id)) {
-                savedPositions_.insert(item.id, item.pos);
+
+        if (prefs_ && prefs_->desktopGridSnap) {
+            const int leftMargin = 16;
+            const int topStart = prefs_->topBarHeight + 22;
+            const int cell = qBound(84, prefs_->desktopGridCell, 140);
+            QSet<qint64> claimedCells;
+            for (auto& item : items_) {
+                if (selectedIds_.contains(item.id)) {
+                    QPoint snapped = snapPointToGrid(item.pos, selectedIds_, claimedCells);
+                    item.pos = snapped;
+                    int c = static_cast<int>(std::lround(static_cast<double>(snapped.x() - leftMargin) / cell));
+                    int r = static_cast<int>(std::lround(static_cast<double>(snapped.y() - topStart) / cell));
+                    claimedCells.insert(encodeGridCell(c, r));
+                    savedPositions_.insert(item.id, snapped);
+                }
+            }
+        } else {
+            for (const auto& item : items_) {
+                if (selectedIds_.contains(item.id)) {
+                    savedPositions_.insert(item.id, item.pos);
+                }
             }
         }
         DesktopMetadataStore::savePositions(savedPositions_);
@@ -980,7 +1366,9 @@ void DesktopSurface::contextMenuEvent(QContextMenuEvent* event) {
         selectedIds_.insert(items_[idx].id);
         update();
     }
-    showDesktopContextMenu(event->globalPos(), idx);
+    const bool onClock = (idx < 0 && prefs_ && prefs_->showClock &&
+                          currentClockRect().adjusted(-12, -26, 12, 6).contains(event->pos()));
+    showDesktopContextMenu(event->globalPos(), idx, onClock);
 }
 
 void DesktopSurface::keyPressEvent(QKeyEvent* event) {
@@ -1020,9 +1408,98 @@ void DesktopSurface::keyPressEvent(QKeyEvent* event) {
     }
 }
 
-void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx) {
+void DesktopSurface::changeScreenResolution(const QString& mode) {
+    if (mode == "auto") {
+        QProcess::startDetached("xrandr", {"--auto"});
+    } else {
+        const QString cmd = QString(
+            "OUT=$(xrandr | awk '/ connected/{print $1; exit}'); "
+            "if [ -n \"$OUT\" ]; then xrandr --output \"$OUT\" --mode %1 || xrandr -s %1; else xrandr -s %1; fi"
+        ).arg(mode);
+        QProcess::startDetached("sh", {"-c", cmd});
+    }
+    QTimer::singleShot(380, this, [this]() {
+        if (QScreen* sc = primaryScreenSafe()) {
+            setGeometry(sc->geometry());
+        }
+        if (topBar_) topBar_->refreshAppearance();
+        layoutDesktopDefaults();
+        for (auto* w : windows_) {
+            w->updateDesktopBounds(safeWindowArea());
+        }
+        clockCache_ = QImage();
+        dockGlassCache_ = QImage();
+        pillCache_ = QImage();
+        update();
+    });
+}
+
+void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx, bool onClock) {
     QMenu m(this);
     m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
+
+    auto addClockMenuItems = [this](QMenu* targetMenu) {
+        connect(targetMenu->addAction(prefs_->showClock ? "Hide Desktop Clock" : "Show Desktop Clock"), &QAction::triggered, this, [this]() {
+            prefs_->showClock = !prefs_->showClock;
+            prefs_->save();
+            applyCustomization();
+        });
+        targetMenu->addSeparator();
+        for (const auto& pair : QList<QPair<QString, QString>>{
+            {"Place: Top Center", "top-center"},
+            {"Place: Top Left", "top-left"},
+            {"Place: Top Right", "top-right"},
+            {"Place: Center", "center"}
+        }) {
+            QAction* act = targetMenu->addAction(pair.first);
+            act->setCheckable(true);
+            act->setChecked(prefs_->clockPlacement == pair.second);
+            connect(act, &QAction::triggered, this, [this, key = pair.second]() {
+                prefs_->clockPlacement = key;
+                prefs_->save();
+                clockCache_ = QImage();
+                update();
+            });
+        }
+        targetMenu->addSeparator();
+        QAction* stGlass = targetMenu->addAction("Style: Liquid Glass");
+        stGlass->setCheckable(true);
+        stGlass->setChecked(prefs_->clockStyle != "stencil");
+        connect(stGlass, &QAction::triggered, this, [this]() {
+            prefs_->clockStyle = "glass";
+            prefs_->save();
+            clockCache_ = QImage();
+            update();
+        });
+        QAction* stStencil = targetMenu->addAction("Style: Frosted Stencil");
+        stStencil->setCheckable(true);
+        stStencil->setChecked(prefs_->clockStyle == "stencil");
+        connect(stStencil, &QAction::triggered, this, [this]() {
+            prefs_->clockStyle = "stencil";
+            prefs_->save();
+            clockCache_ = QImage();
+            update();
+        });
+        QAction* fmt24 = targetMenu->addAction("24-Hour Format");
+        fmt24->setCheckable(true);
+        fmt24->setChecked(prefs_->clockFormat24h);
+        connect(fmt24, &QAction::triggered, this, [this]() {
+            prefs_->clockFormat24h = !prefs_->clockFormat24h;
+            prefs_->save();
+            clockCache_ = QImage();
+            update();
+        });
+    };
+
+    if (onClock && prefs_) {
+        addClockMenuItems(&m);
+        m.addSeparator();
+        connect(m.addAction("Clock & Lock Screen Settings..."), &QAction::triggered, this, [this]() {
+            launchApp("settings", "lockscreen");
+        });
+        m.exec(globalPos);
+        return;
+    }
 
     if (iconIdx >= 0) {
         const auto item = items_[iconIdx];
@@ -1107,20 +1584,46 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
         connect(m.addAction("New Folder"), &QAction::triggered, this, &DesktopSurface::createNewFolderOnDesktop);
         connect(m.addAction("New Text Document"), &QAction::triggered, this, &DesktopSurface::createNewFileOnDesktop);
         connect(m.addAction("Open Terminal Here"), &QAction::triggered, this, [this]() { launchApp("terminal", QDir::homePath() + "/Desktop"); });
-        connect(m.addAction("Open Thunar (Files)"), &QAction::triggered, this, [this]() { launchApp("finder", QDir::homePath() + "/Desktop"); });
+        connect(m.addAction("Open Chapri Files"), &QAction::triggered, this, [this]() { launchApp("finder", QDir::homePath() + "/Desktop"); });
         if (!clipboardPaths_.isEmpty()) {
             connect(m.addAction("Paste"), &QAction::triggered, this, &DesktopSurface::pasteClipboardToDesktop);
         }
         m.addSeparator();
-        QMenu* sortMenu = m.addMenu("Sort Desktop Icons");
+        QMenu* sortMenu = m.addMenu("Sort & Snap Icons");
+        QAction* snapAct = sortMenu->addAction("Snap Icons to Grid");
+        snapAct->setCheckable(true);
+        snapAct->setChecked(prefs_ && prefs_->desktopGridSnap);
+        connect(snapAct, &QAction::triggered, this, [this]() {
+            if (!prefs_) return;
+            prefs_->desktopGridSnap = !prefs_->desktopGridSnap;
+            prefs_->save();
+            if (prefs_->desktopGridSnap) sortDesktopIcons("grid");
+        });
+        sortMenu->addSeparator();
         connect(sortMenu->addAction("By Name"), &QAction::triggered, this, [this]() { sortDesktopIcons("name"); });
         connect(sortMenu->addAction("By Type"), &QAction::triggered, this, [this]() { sortDesktopIcons("type"); });
         connect(sortMenu->addAction("By Date Modified"), &QAction::triggered, this, [this]() { sortDesktopIcons("modified"); });
         connect(sortMenu->addAction("Align to Clean Grid"), &QAction::triggered, this, [this]() { sortDesktopIcons("grid"); });
+
+        if (prefs_) {
+            QMenu* clkMenu = m.addMenu("Desktop Clock");
+            addClockMenuItems(clkMenu);
+        }
+
+        QMenu* resMenu = m.addMenu("Screen Resolution");
+        connect(resMenu->addAction("Auto (Fit Screen)"), &QAction::triggered, this, [this]() { changeScreenResolution("auto"); });
+        resMenu->addSeparator();
+        for (const QString& mode : {"1920x1080", "1600x900", "1440x900", "1366x768", "1280x720", "1024x768"}) {
+            connect(resMenu->addAction(mode), &QAction::triggered, this, [this, mode]() {
+                changeScreenResolution(mode);
+            });
+        }
+
         connect(m.addAction("Refresh Desktop"), &QAction::triggered, this, &DesktopSurface::reloadDesktopIcons);
         m.addSeparator();
+        connect(m.addAction("Install Chapri OS (Disk / USB)..."), &QAction::triggered, this, [this]() { launchApp("installer"); });
         connect(m.addAction("Change Wallpaper..."), &QAction::triggered, this, [this]() { launchApp("settings", "wallpaper"); });
-        connect(m.addAction("Customize Glass, Dock & Bar..."), &QAction::triggered, this, [this]() { launchApp("settings", "customize"); });
+        connect(m.addAction("Customize Glass, Dock & Lock Screen..."), &QAction::triggered, this, [this]() { launchApp("settings", "customize"); });
         connect(m.addAction(prefs_->showGlassPill ? "Hide Regular Glass Pill" : "Show Regular Glass Pill"), &QAction::triggered, this, [this]() {
             prefs_->showGlassPill = !prefs_->showGlassPill;
             prefs_->save();
@@ -1190,7 +1693,7 @@ void DesktopSurface::updateTopBarForActiveWindow() {
             return;
         }
     }
-    topBar_->setActiveApp("finder", "Thunar");
+    topBar_->setActiveApp("finder", "Chapri Files");
 }
 
 void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
@@ -1209,7 +1712,7 @@ void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
     }
 
     // Reuse existing window for single-instance apps if requested without specific path/arg
-    if (appKey == "settings" || appKey == "liquidglass" || appKey == "calculator" || appKey == "trash") {
+    if (appKey == "settings" || appKey == "liquidglass" || appKey == "calculator" || appKey == "trash" || appKey == "installer") {
         for (auto* w : windows_) {
             if (w->appKey() == appKey) {
                 w->setMinimizedToDock(false);
@@ -1268,6 +1771,8 @@ void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
         content = new MessagesApp(gw);
     } else if (appKey == "mail") {
         content = new MailApp(gw);
+    } else if (appKey == "installer") {
+        content = new InstallerApp(prefs_, gw);
     } else if (appKey == "settings") {
         content = new SettingsApp(
             arg,
@@ -1276,6 +1781,7 @@ void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
             wp_,
             [this]() { applyCustomization(); },
             [this]() { activateLockScreen(); },
+            [this]() { launchApp("installer"); },
             gw
         );
     }
@@ -1292,6 +1798,11 @@ void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
     gw->updateDesktopBounds(safe);
 
     connect(gw, &GlassWindow::focusRequested, this, &DesktopSurface::focusWindow);
+    connect(gw, &GlassWindow::snapPreviewChanged, this, [this](const QRect& r, bool vis) {
+        snapPreviewRect_ = r;
+        snapPreviewVisible_ = vis;
+        update();
+    });
     connect(gw, &GlassWindow::minimizeRequested, this, [this](GlassWindow* wPtr) {
         wPtr->setMinimizedToDock(true);
         updateDockMagnification();
@@ -1301,6 +1812,7 @@ void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
     connect(gw, &GlassWindow::closeRequested, this, [this](GlassWindow* wPtr) {
         windows_.removeAll(wPtr);
         wPtr->deleteLater();
+        snapPreviewVisible_ = false;
         updateDockMagnification();
         updateTopBarForActiveWindow();
         update();
@@ -1612,38 +2124,16 @@ void DesktopSurface::toggleControlCenter() {
 
 void DesktopSurface::activateLockScreen() {
     if (lockScreenOverlay_) return;
-    auto* ls = new QWidget(this);
-    ls->setGeometry(rect());
-    ls->setStyleSheet("background: rgba(5, 6, 10, 0.88); color: white; font-family: 'Inter', sans-serif;");
-    auto* lay = new QVBoxLayout(ls);
-    lay->setAlignment(Qt::AlignCenter);
-
-    auto* dateLbl = new QLabel(QDateTime::currentDateTime().toString("dddd, MMM d"), ls);
-    dateLbl->setAlignment(Qt::AlignCenter);
-    dateLbl->setStyleSheet("font-size: 16px; color: rgba(255,255,255,0.65);");
-
-    auto* timeLbl = new QLabel(QDateTime::currentDateTime().toString("HH:mm"), ls);
-    timeLbl->setAlignment(Qt::AlignCenter);
-    timeLbl->setStyleSheet("font-size: 76px; font-weight: 700; color: white;");
-
-    auto* unlockBtn = new QPushButton("Click to Unlock Chapri OS", ls);
-    unlockBtn->setCursor(Qt::PointingHandCursor);
-    unlockBtn->setStyleSheet("QPushButton { background: rgba(255,255,255,0.16); color: white; border: 1px solid rgba(255,255,255,0.28); border-radius: 18px; padding: 10px 24px; font-size: 13px; } QPushButton:hover { background: rgba(59,130,246,0.75); }");
-
-    lay->addWidget(dateLbl);
-    lay->addWidget(timeLbl);
-    lay->addSpacing(32);
-    lay->addWidget(unlockBtn, 0, Qt::AlignCenter);
-
-    connect(unlockBtn, &QPushButton::clicked, this, [this]() {
+    auto* ls = new LockScreenOverlay(prefs_, wp_, reader_, [this]() {
         if (lockScreenOverlay_) {
             lockScreenOverlay_->deleteLater();
             lockScreenOverlay_ = nullptr;
         }
-    });
-
+    }, this);
+    ls->setGeometry(rect());
     ls->show();
     ls->raise();
+    ls->focusInput();
     lockScreenOverlay_ = ls;
 }
 

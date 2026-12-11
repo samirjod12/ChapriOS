@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
@@ -22,6 +23,7 @@
 #include <QImage>
 #include <QInputDialog>
 #include <QKeyEvent>
+#include <QListWidget>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
@@ -32,9 +34,12 @@
 #include <QPixmap>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSplitter>
+#include <QTabWidget>
+#include <QTableWidget>
 #include <QTextCursor>
 #include <QVBoxLayout>
 
@@ -818,7 +823,9 @@ LiquidGlassStudioApp::LiquidGlassStudioApp(
         {"Optical Refraction",   0.2, 2.0,  0.02, "",   &prefs_->glass.refraction},
         {"Bezel Edge Width",     4.0, 40.0, 1.0,  "px", &prefs_->glass.bezelWidth},
         {"Chromatic Dispersion", 0.0, 2.0,  0.05, "",   &prefs_->glass.dispersion},
-        {"Gaussian Diffusion",   0.0, 14.0, 0.2,  "px", &prefs_->glass.blurRadius},
+        {"Gaussian Blur",        0.0, 20.0, 0.2,  "px", &prefs_->gaussianBlur},
+        {"Frost Glass Blur",     0.0, 24.0, 0.2,  "px", &prefs_->frostBlur},
+        {"Pill Diffusion",       0.0, 14.0, 0.2,  "px", &prefs_->glass.blurRadius},
         {"Specular Rim Light",   0.0, 1.5,  0.05, "",   &prefs_->glass.specular},
         {"Fresnel Reflection",   0.0, 1.5,  0.05, "",   &prefs_->glass.fresnel},
         {"Surface Tint",         0.0, 0.4,  0.01, "",   &prefs_->glass.tintAlpha},
@@ -846,6 +853,7 @@ LiquidGlassStudioApp::LiquidGlassStudioApp(
             double val = sp.min + v * sp.step;
             *sp.field = val;
             valLbl->setText((sp.step >= 1.0 ? QString::number(val, 'f', 0) : QString::number(val, 'f', 2)) + sp.unit);
+            prefs_->save();
             stage_->invalidateGlass();
             if (onChanged_) onChanged_();
         });
@@ -867,7 +875,7 @@ void LiquidGlassStudioApp::refreshTheme() {
 }
 
 // ============================================================================
-// 3. TerminalApp (Real POSIX forkpty /bin/bash shell)
+// 3. TerminalApp (Real POSIX forkpty /bin/bash shell with resize, history, Tab)
 // ============================================================================
 
 TerminalApp::TerminalApp(const QString& startDir, QWidget* parent)
@@ -881,22 +889,25 @@ TerminalApp::TerminalApp(const QString& startDir, QWidget* parent)
     top->setStyleSheet("background: rgba(12,12,15,0.92); border-bottom: 1px solid rgba(255,255,255,0.08);");
     auto* tLay = new QHBoxLayout(top);
     tLay->setContentsMargins(10, 0, 10, 0);
-    auto* lbl = new QLabel("bash — PTY", top);
+    QString initCwd = startDir.isEmpty() ? QDir::homePath() : startDir;
+    auto* lbl = new QLabel("bash — PTY · " + initCwd, top);
     lbl->setStyleSheet("color: #A1A1AA; font-family: 'JetBrains Mono', monospace; font-size: 11px;");
     auto* ctrlCBtn = new QPushButton("Ctrl+C", top);
+    auto* ctrlLBtn = new QPushButton("Ctrl+L", top);
     auto* clearBtn = new QPushButton("Clear", top);
     auto* xtermBtn = new QPushButton("Launch XTerm", top);
-    for (auto* b : {ctrlCBtn, clearBtn, xtermBtn}) {
+    for (auto* b : {ctrlCBtn, ctrlLBtn, clearBtn, xtermBtn}) {
         b->setStyleSheet("QPushButton { background: rgba(255,255,255,0.08); color: #E4E4E7; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; padding: 2px 8px; font-size: 11px; }");
     }
-    tLay->addWidget(lbl);
-    tLay->addStretch();
+    tLay->addWidget(lbl, 1);
     tLay->addWidget(ctrlCBtn);
+    tLay->addWidget(ctrlLBtn);
     tLay->addWidget(clearBtn);
     tLay->addWidget(xtermBtn);
 
     output_ = new QPlainTextEdit(this);
     output_->setReadOnly(true);
+    output_->setMaximumBlockCount(4000);
     output_->setStyleSheet("background: #09090B; color: #34D399; border: none; font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 10px;");
 
     auto* inputRow = new QWidget(this);
@@ -906,8 +917,9 @@ TerminalApp::TerminalApp(const QString& startDir, QWidget* parent)
     auto* promptLbl = new QLabel("$", inputRow);
     promptLbl->setStyleSheet("color: #60A5FA; font-family: 'JetBrains Mono', monospace; font-weight: 700;");
     input_ = new QLineEdit(inputRow);
-    input_->setPlaceholderText("Run Linux command (ls, uname -a, fastfetch, sudo apt update...)");
+    input_->setPlaceholderText("Run Linux command (Up/Down history, Tab autocomplete, Ctrl+C interrupt)...");
     input_->setStyleSheet("background: transparent; color: #F4F4F5; border: none; font-family: 'JetBrains Mono', monospace; font-size: 12px;");
+    input_->installEventFilter(this);
     inLay->addWidget(promptLbl);
     inLay->addWidget(input_, 1);
 
@@ -923,12 +935,20 @@ TerminalApp::TerminalApp(const QString& startDir, QWidget* parent)
             (void)::write(masterFd_, &sig, 1);
         }
     });
+    connect(ctrlLBtn, &QPushButton::clicked, this, [this]() {
+        output_->clear();
+        if (masterFd_ >= 0) {
+            const char ff = 0x0c;
+            (void)::write(masterFd_, &ff, 1);
+        }
+    });
     connect(xtermBtn, &QPushButton::clicked, this, [startDir]() {
         QString dir = startDir.isEmpty() ? QDir::homePath() : startDir;
         QProcess::startDetached("xterm", {"-bg", "#09090B", "-fg", "#E4E4E7", "-fa", "JetBrains Mono", "-fs", "11"}, dir);
     });
 
     startShell(startDir);
+    input_->setFocus();
 }
 
 TerminalApp::~TerminalApp() {
@@ -938,6 +958,68 @@ TerminalApp::~TerminalApp() {
         ::kill(childPid_, SIGHUP);
         ::waitpid(childPid_, nullptr, WNOHANG);
     }
+}
+
+void TerminalApp::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    syncPtyWindowSize();
+}
+
+void TerminalApp::syncPtyWindowSize() {
+    if (masterFd_ < 0 || !output_) return;
+    struct winsize ws{};
+    ws.ws_col = static_cast<unsigned short>(qBound(40, output_->width() / 8, 220));
+    ws.ws_row = static_cast<unsigned short>(qBound(12, output_->height() / 16, 100));
+    (void)::ioctl(masterFd_, TIOCSWINSZ, &ws);
+}
+
+bool TerminalApp::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == input_ && event->type() == QEvent::KeyPress) {
+        auto* ke = static_cast<QKeyEvent*>(event);
+        if ((ke->modifiers() & Qt::ControlModifier) && ke->key() == Qt::Key_C) {
+            if (masterFd_ >= 0) {
+                const char c = 0x03;
+                (void)::write(masterFd_, &c, 1);
+            }
+            return true;
+        }
+        if ((ke->modifiers() & Qt::ControlModifier) && ke->key() == Qt::Key_D) {
+            if (masterFd_ >= 0) {
+                const char c = 0x04;
+                (void)::write(masterFd_, &c, 1);
+            }
+            return true;
+        }
+        if ((ke->modifiers() & Qt::ControlModifier) && ke->key() == Qt::Key_L) {
+            output_->clear();
+            return true;
+        }
+        if (ke->key() == Qt::Key_Tab) {
+            if (masterFd_ >= 0) {
+                QByteArray payload = input_->text().toUtf8() + "\t";
+                (void)::write(masterFd_, payload.constData(), static_cast<size_t>(payload.size()));
+            }
+            return true;
+        }
+        if (ke->key() == Qt::Key_Up) {
+            if (!history_.isEmpty() && historyIdx_ > 0) {
+                --historyIdx_;
+                input_->setText(history_.at(historyIdx_));
+            }
+            return true;
+        }
+        if (ke->key() == Qt::Key_Down) {
+            if (historyIdx_ + 1 < static_cast<int>(history_.size())) {
+                ++historyIdx_;
+                input_->setText(history_.at(historyIdx_));
+            } else {
+                historyIdx_ = static_cast<int>(history_.size());
+                input_->clear();
+            }
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TerminalApp::startShell(const QString& startDir) {
@@ -961,6 +1043,7 @@ void TerminalApp::startShell(const QString& startDir) {
         if (flags >= 0) ::fcntl(masterFd_, F_SETFL, flags | O_NONBLOCK);
         notifier_ = new QSocketNotifier(masterFd_, QSocketNotifier::Read, this);
         connect(notifier_, &QSocketNotifier::activated, this, &TerminalApp::onPtyReadable);
+        syncPtyWindowSize();
     } else {
         output_->appendPlainText("Failed to open Linux PTY shell.");
     }
@@ -980,7 +1063,13 @@ void TerminalApp::onPtyReadable() {
 
 void TerminalApp::sendInputLine() {
     if (masterFd_ < 0) return;
-    QByteArray cmd = input_->text().toUtf8() + "\n";
+    const QString line = input_->text();
+    if (!line.trimmed().isEmpty() && (history_.isEmpty() || history_.last() != line)) {
+        history_.append(line);
+        if (history_.size() > 200) history_.removeFirst();
+    }
+    historyIdx_ = static_cast<int>(history_.size());
+    QByteArray cmd = line.toUtf8() + "\n";
     (void)::write(masterFd_, cmd.constData(), static_cast<size_t>(cmd.size()));
     input_->clear();
 }
@@ -993,8 +1082,16 @@ void TerminalApp::appendCleanOutput(const QByteArray& raw) {
     s.remove(ansiRe);
     s.replace("\r\n", "\n");
     s.remove('\r');
+    s.remove('\a');
+
     output_->moveCursor(QTextCursor::End);
-    output_->insertPlainText(s);
+    for (int i = 0; i < s.size(); ++i) {
+        if (s.at(i) == QChar('\b')) {
+            output_->textCursor().deletePreviousChar();
+        } else {
+            output_->insertPlainText(s.at(i));
+        }
+    }
     output_->moveCursor(QTextCursor::End);
 }
 
@@ -1556,7 +1653,276 @@ MailApp::MailApp(QWidget* parent) : QWidget(parent) {
 }
 
 // ============================================================================
-// 8. SettingsApp (Linux Settings with Customize, Wallpaper, Drivers, APT, Monitor)
+// 8. InstallerApp (Original Disk Calamares + Portable USB/Pendrive OS Installer)
+// ============================================================================
+
+InstallerApp::InstallerApp(const DesktopCustomization* prefs, QWidget* parent)
+    : QWidget(parent), prefs_(prefs) {
+    const bool dark = !prefs_ || prefs_->darkMode;
+    setStyleSheet(commonWidgetCss(dark));
+
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(18, 16, 18, 16);
+    root->setSpacing(12);
+
+    auto* hdr = new QHBoxLayout();
+    auto* logoLbl = new QLabel(this);
+    logoLbl->setPixmap(Icons::chapriLogoPixmap(42, QColor("#E4E4E7")));
+    auto* titleCol = new QVBoxLayout();
+    auto* t1 = new QLabel("Install Chapri OS", this);
+    t1->setStyleSheet("font-size: 18px; font-weight: 700;");
+    auto* t2 = new QLabel("Install Chapri OS natively to internal disk or as a portable persistent OS on a USB pendrive", this);
+    t2->setStyleSheet("font-size: 12px; color: #71717A;");
+    titleCol->addWidget(t1);
+    titleCol->addWidget(t2);
+    hdr->addWidget(logoLbl);
+    hdr->addSpacing(10);
+    hdr->addLayout(titleCol, 1);
+    root->addLayout(hdr);
+
+    auto* tabs = new QTabWidget(this);
+    tabs->setStyleSheet(QString(
+        "QTabWidget::pane { border: 1px solid %1; border-radius: 10px; padding: 10px; background: %2; }"
+        "QTabBar::tab { background: %2; color: %3; padding: 7px 16px; border-radius: 7px; margin-right: 6px; font-weight: 600; }"
+        "QTabBar::tab:selected { background: #3B82F6; color: #FFFFFF; }"
+    ).arg(dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.10)",
+          dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
+          dark ? "#E4E4E7" : "#18181B"));
+
+    // Tab 1: Original Disk Installer (Calamares)
+    auto* diskTab = new QWidget(tabs);
+    auto* dLay = new QVBoxLayout(diskTab);
+    dLay->setSpacing(10);
+    dLay->addWidget(new QLabel("Detected Storage Devices (lsblk):", diskTab));
+
+    internalDiskTable_ = new QTableWidget(diskTab);
+    internalDiskTable_->setColumnCount(5);
+    internalDiskTable_->setHorizontalHeaderLabels({"Device", "Size", "Model", "Bus", "Removable"});
+    internalDiskTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    internalDiskTable_->verticalHeader()->hide();
+    internalDiskTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    internalDiskTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    dLay->addWidget(internalDiskTable_, 1);
+
+    auto* dBtnRow = new QHBoxLayout();
+    auto* refDiskBtn = new QPushButton("Refresh Drives", diskTab);
+    auto* calBtn = new QPushButton("Launch Original Chapri OS Installer (Calamares)", diskTab);
+    calBtn->setStyleSheet("QPushButton { background: #2563EB; color: white; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 700; } QPushButton:hover { background: #3B82F6; }");
+    dBtnRow->addWidget(refDiskBtn);
+    dBtnRow->addStretch();
+    dBtnRow->addWidget(calBtn);
+    dLay->addLayout(dBtnRow);
+
+    connect(refDiskBtn, &QPushButton::clicked, this, &InstallerApp::refreshDisks);
+    connect(calBtn, &QPushButton::clicked, this, [this]() {
+        bool ok = QProcess::startDetached("sh", {"-c", "if command -v calamares >/dev/null 2>&1; then sudo -E calamares || pkexec calamares; else exit 1; fi"});
+        if (!ok) {
+            QMessageBox::information(this, "Chapri OS Installer", "Calamares installer is invoked in live/installed Debian environments. Check USB Portable tab or run 'sudo calamares' in Terminal.");
+        }
+    });
+
+    // Tab 2: Portable USB / Pendrive OS Installer
+    auto* usbTab = new QWidget(tabs);
+    auto* uLay = new QVBoxLayout(usbTab);
+    uLay->setSpacing(10);
+
+    auto* infoLbl = new QLabel(
+        "Creates a standalone, persistent bootable Chapri OS system (GPT + EFI + ext4 rootfs + GRUB) directly on a USB pendrive.\n"
+        "Unlike a read-only Live ISO, all apps, files, and settings persist across reboots, and the source .iso can be deleted automatically.",
+        usbTab
+    );
+    infoLbl->setWordWrap(true);
+    infoLbl->setStyleSheet("color: #A1A1AA; font-size: 11px;");
+    uLay->addWidget(infoLbl);
+
+    auto* drvRow = new QHBoxLayout();
+    usbDriveCombo_ = new QComboBox(usbTab);
+    auto* scanUsbBtn = new QPushButton("Scan USB", usbTab);
+    showAllDrivesChk_ = new QCheckBox("Show non-USB drives", usbTab);
+    drvRow->addWidget(new QLabel("Target USB Drive:", usbTab));
+    drvRow->addWidget(usbDriveCombo_, 1);
+    drvRow->addWidget(scanUsbBtn);
+    drvRow->addWidget(showAllDrivesChk_);
+    uLay->addLayout(drvRow);
+
+    auto* credGrid = new QGridLayout();
+    hostEdit_ = new QLineEdit("chapri-portable", usbTab);
+    userEdit_ = new QLineEdit("chapri", usbTab);
+    passEdit_ = new QLineEdit("chapri", usbTab);
+    passEdit_->setEchoMode(QLineEdit::Password);
+    credGrid->addWidget(new QLabel("Hostname:", usbTab), 0, 0);
+    credGrid->addWidget(hostEdit_, 0, 1);
+    credGrid->addWidget(new QLabel("Username:", usbTab), 0, 2);
+    credGrid->addWidget(userEdit_, 0, 3);
+    credGrid->addWidget(new QLabel("Password:", usbTab), 1, 0);
+    credGrid->addWidget(passEdit_, 1, 1);
+    uLay->addLayout(credGrid);
+
+    deleteIsoChk_ = new QCheckBox("Delete source .iso file after portable OS installation completes", usbTab);
+    uLay->addWidget(deleteIsoChk_);
+
+    auto* isoRow = new QHBoxLayout();
+    isoPathEdit_ = new QLineEdit(usbTab);
+    isoPathEdit_->setPlaceholderText("Optional path to chapri-os-*.iso to delete after USB install...");
+    isoPathEdit_->setEnabled(false);
+    browseIsoBtn_ = new QPushButton("Browse .iso...", usbTab);
+    browseIsoBtn_->setEnabled(false);
+    isoRow->addWidget(isoPathEdit_, 1);
+    isoRow->addWidget(browseIsoBtn_);
+    uLay->addLayout(isoRow);
+
+    connect(deleteIsoChk_, &QCheckBox::toggled, this, [this](bool checked) {
+        isoPathEdit_->setEnabled(checked);
+        browseIsoBtn_->setEnabled(checked);
+    });
+    connect(browseIsoBtn_, &QPushButton::clicked, this, [this]() {
+        QString p = QFileDialog::getOpenFileName(this, "Select Chapri OS ISO", QDir::homePath(), "ISO Images (*.iso)");
+        if (!p.isEmpty()) isoPathEdit_->setText(p);
+    });
+
+    progressBar_ = new QProgressBar(usbTab);
+    progressBar_->setRange(0, 100);
+    progressBar_->setValue(0);
+    uLay->addWidget(progressBar_);
+
+    logView_ = new QPlainTextEdit(usbTab);
+    logView_->setReadOnly(true);
+    logView_->setMaximumBlockCount(1000);
+    logView_->setStyleSheet("background: #09090B; color: #34D399; font-family: 'JetBrains Mono', monospace; font-size: 11px;");
+    uLay->addWidget(logView_, 1);
+
+    installUsbBtn_ = new QPushButton("Install Portable Chapri OS onto USB Pendrive", usbTab);
+    installUsbBtn_->setStyleSheet("QPushButton { background: #059669; color: white; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 700; } QPushButton:hover { background: #10B981; }");
+    uLay->addWidget(installUsbBtn_, 0, Qt::AlignRight);
+
+    connect(scanUsbBtn, &QPushButton::clicked, this, &InstallerApp::refreshDisks);
+    connect(showAllDrivesChk_, &QCheckBox::toggled, this, &InstallerApp::refreshDisks);
+    connect(installUsbBtn_, &QPushButton::clicked, this, &InstallerApp::startUsbInstall);
+
+    tabs->addTab(diskTab, "Internal Disk (Calamares)");
+    tabs->addTab(usbTab, "Portable USB / Pendrive OS");
+    root->addWidget(tabs, 1);
+
+    refreshDisks();
+}
+
+void InstallerApp::refreshDisks() {
+    internalDiskTable_->setRowCount(0);
+    usbDriveCombo_->clear();
+
+    QProcess proc;
+    proc.start("lsblk", {"-d", "-n", "-p", "-o", "NAME,SIZE,MODEL,TRAN,RM"});
+    if (!proc.waitForFinished(2500)) return;
+    const QString out = QString::fromUtf8(proc.readAllStandardOutput());
+    const QStringList lines = out.split('\n', Qt::SkipEmptyParts);
+    const bool showAll = showAllDrivesChk_ && showAllDrivesChk_->isChecked();
+
+    for (const QString& rawLine : lines) {
+        const QStringList parts = rawLine.simplified().split(' ');
+        if (parts.isEmpty()) continue;
+        const QString dev = parts.value(0);
+        if (dev.contains("loop") || dev.contains("sr") || dev.contains("ram")) continue;
+        const QString sz = parts.value(1);
+        const QString rm = parts.last();
+        const QString tran = (parts.size() >= 2) ? parts[parts.size() - 2] : "";
+        QString model;
+        if (parts.size() > 4) {
+            model = parts.mid(2, parts.size() - 4).join(" ");
+        } else if (parts.size() == 4) {
+            model = parts.value(2);
+        }
+        if (model.isEmpty()) model = "Storage Drive";
+
+        const int r = internalDiskTable_->rowCount();
+        internalDiskTable_->insertRow(r);
+        internalDiskTable_->setItem(r, 0, new QTableWidgetItem(dev));
+        internalDiskTable_->setItem(r, 1, new QTableWidgetItem(sz));
+        internalDiskTable_->setItem(r, 2, new QTableWidgetItem(model));
+        internalDiskTable_->setItem(r, 3, new QTableWidgetItem(tran));
+        internalDiskTable_->setItem(r, 4, new QTableWidgetItem(rm == "1" ? "Yes" : "No"));
+
+        if (showAll || rm == "1" || tran.compare("usb", Qt::CaseInsensitive) == 0) {
+            usbDriveCombo_->addItem(QString("%1 — %2 (%3, %4)").arg(dev, sz, model, tran.isEmpty() ? "usb" : tran), dev);
+        }
+    }
+
+    if (usbDriveCombo_->count() == 0) {
+        usbDriveCombo_->addItem("No removable USB / pendrive detected (insert USB and click Scan USB)", "");
+    }
+}
+
+void InstallerApp::startUsbInstall() {
+    const QString targetDev = usbDriveCombo_->currentData().toString();
+    if (targetDev.isEmpty()) {
+        QMessageBox::warning(this, "No USB Selected", "Insert a USB / pendrive and click 'Scan USB' first.");
+        return;
+    }
+
+    const QString delIso = (deleteIsoChk_->isChecked() && !isoPathEdit_->text().trimmed().isEmpty())
+        ? isoPathEdit_->text().trimmed() : QString();
+
+    const QString warnMsg = QString(
+        "This will ERASE all data on %1 and install a bootable persistent Portable Chapri OS.\n\n"
+        "Hostname: %2\nUser: %3%4\n\nProceed?"
+    ).arg(targetDev,
+          hostEdit_->text().trimmed(),
+          userEdit_->text().trimmed(),
+          delIso.isEmpty() ? QString() : ("\nDelete ISO afterwards: " + delIso));
+
+    if (QMessageBox::warning(this, "Confirm Portable USB OS Install", warnMsg,
+                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+
+    installUsbBtn_->setEnabled(false);
+    logView_->clear();
+    progressBar_->setValue(8);
+    logView_->appendPlainText(QString("[chapri-usb] Starting portable OS install onto %1...").arg(targetDev));
+
+    auto* proc = new QProcess(this);
+    QStringList args = {
+        "/usr/bin/chapri-usb-install",
+        "--device", targetDev,
+        "--hostname", hostEdit_->text().trimmed().isEmpty() ? "chapri-portable" : hostEdit_->text().trimmed(),
+        "--user", userEdit_->text().trimmed().isEmpty() ? "chapri" : userEdit_->text().trimmed(),
+        "--password", passEdit_->text().isEmpty() ? "chapri" : passEdit_->text()
+    };
+    if (!delIso.isEmpty()) {
+        args << "--delete-iso" << delIso;
+    }
+
+    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc]() {
+        const QString chunk = QString::fromUtf8(proc->readAllStandardOutput());
+        logView_->appendPlainText(chunk.trimmed());
+        if (chunk.contains("Partition")) progressBar_->setValue(22);
+        else if (chunk.contains("Format")) progressBar_->setValue(35);
+        else if (chunk.contains("Copying") || chunk.contains("Extract")) progressBar_->setValue(60);
+        else if (chunk.contains("GRUB")) progressBar_->setValue(85);
+        else if (chunk.contains("complete")) progressBar_->setValue(100);
+    });
+    connect(proc, &QProcess::readyReadStandardError, this, [this, proc]() {
+        const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+        if (!err.isEmpty()) logView_->appendPlainText("[stderr] " + err);
+    });
+    connect(proc, &QProcess::finished, this, [this, proc, delIso](int exitCode, QProcess::ExitStatus) {
+        installUsbBtn_->setEnabled(true);
+        if (exitCode == 0) {
+            progressBar_->setValue(100);
+            logView_->appendPlainText("[chapri-usb] Portable OS installation succeeded! Reboot and select USB UEFI/BIOS to boot.");
+            if (!delIso.isEmpty() && !QFileInfo::exists(delIso)) {
+                logView_->appendPlainText("[chapri-usb] Source ISO removed: " + delIso);
+            }
+        } else {
+            logView_->appendPlainText(QString("[chapri-usb] Installation exited with code %1.").arg(exitCode));
+        }
+        proc->deleteLater();
+    });
+
+    proc->start("sudo", args);
+}
+
+// ============================================================================
+// 9. SettingsApp (Wi-Fi, Bluetooth, Sound, Displays, Wallpaper, Customize, Lock, APT, Monitor)
 // ============================================================================
 
 SettingsApp::SettingsApp(
@@ -1566,6 +1932,7 @@ SettingsApp::SettingsApp(
     WallpaperRenderer* wallpaperRenderer,
     std::function<void()> onChanged,
     std::function<void()> onLockScreen,
+    std::function<void()> onOpenInstaller,
     QWidget* parent
 )
     : QWidget(parent)
@@ -1573,7 +1940,8 @@ SettingsApp::SettingsApp(
     , prefs_(prefs)
     , wallpaperRenderer_(wallpaperRenderer)
     , onChanged_(std::move(onChanged))
-    , onLockScreen_(std::move(onLockScreen)) {
+    , onLockScreen_(std::move(onLockScreen))
+    , onOpenInstaller_(std::move(onOpenInstaller)) {
     const bool dark = prefs_ ? prefs_->darkMode : true;
     setStyleSheet(commonWidgetCss(dark));
 
@@ -1600,12 +1968,12 @@ SettingsApp::SettingsApp(
     userRow->setStyleSheet("border: none; background: transparent;");
     auto* urLay = new QHBoxLayout(userRow);
     urLay->setContentsMargins(4, 4, 4, 6);
-    auto* avatar = new QLabel(tel.username.left(1).toUpper(), userRow);
+    auto* avatar = new QLabel(userRow);
     avatar->setFixedSize(32, 32);
-    avatar->setAlignment(Qt::AlignCenter);
-    avatar->setStyleSheet("background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0EA5E9, stop:1 #4F46E5); color: white; border-radius: 16px; font-weight: 700;");
+    avatar->setPixmap(Icons::chapriLogoPixmap(32));
     auto* uInfo = new QVBoxLayout();
-    auto* uName = new QLabel(tel.username, userRow);
+    const QString dispName = (prefs_ && !prefs_->lockDisplayName.isEmpty()) ? prefs_->lockDisplayName : tel.username;
+    auto* uName = new QLabel(dispName, userRow);
     uName->setStyleSheet("font-weight: 600; font-size: 12px;");
     auto* uSub = new QLabel("Chapri OS · Debian Linux", userRow);
     uSub->setStyleSheet("color: #71717A; font-size: 10px;");
@@ -1649,7 +2017,7 @@ SettingsApp::SettingsApp(
         auto* w = new QWidget();
         auto* l = new QVBoxLayout(w);
         l->setContentsMargins(24, 20, 24, 24);
-        l->setSpacing(14);
+        l->setSpacing(12);
         auto* h = new QLabel(title, w);
         h->setStyleSheet("font-size: 17px; font-weight: 700;");
         auto* s = new QLabel(subtitle, w);
@@ -1659,19 +2027,169 @@ SettingsApp::SettingsApp(
         return {w, l};
     };
 
-    // 1. Wi-Fi & Network
+    // 1. Wi-Fi & Network (Real nmcli scan & connect)
     {
-        const auto page = makePage("Wi-Fi & Network", "Real Linux network interfaces and active IP configuration");
+        const auto page = makePage("Wi-Fi & Network", "Real NetworkManager Wi-Fi scanner, connection manager, and IPv4 status");
         QWidget* p = page.first;
         QVBoxLayout* l = page.second;
-        l->addWidget(new QLabel("Active Interface: " + tel.wifiName, p));
-        l->addWidget(new QLabel("Local IPv4: " + tel.localIp, p));
-        l->addWidget(new QLabel("Hostname: " + tel.hostname, p));
-        l->addStretch();
+
+        wifiStatusLbl_ = new QLabel(QString("Interface: %1 · IPv4: %2 · Hostname: %3")
+            .arg(tel.wifiName, tel.localIp, tel.hostname), p);
+        l->addWidget(wifiStatusLbl_);
+
+        auto* topRow = new QHBoxLayout();
+        auto* wifiOnBtn = new QPushButton("Wi-Fi ON", p);
+        auto* wifiOffBtn = new QPushButton("Wi-Fi OFF", p);
+        auto* scanBtn = new QPushButton("Scan Networks", p);
+        auto* connBtn = new QPushButton("Connect Selected...", p);
+        auto* discBtn = new QPushButton("Disconnect", p);
+        topRow->addWidget(wifiOnBtn);
+        topRow->addWidget(wifiOffBtn);
+        topRow->addWidget(scanBtn);
+        topRow->addWidget(connBtn);
+        topRow->addWidget(discBtn);
+        topRow->addStretch();
+        l->addLayout(topRow);
+
+        wifiTable_ = new QTableWidget(p);
+        wifiTable_->setColumnCount(4);
+        wifiTable_->setHorizontalHeaderLabels({"Active", "SSID", "Signal", "Security"});
+        wifiTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        wifiTable_->verticalHeader()->hide();
+        wifiTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        wifiTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        wifiTable_->setMinimumHeight(210);
+        l->addWidget(wifiTable_, 1);
+
+        connect(wifiOnBtn, &QPushButton::clicked, this, [this]() {
+            QProcess::execute("nmcli", {"radio", "wifi", "on"});
+            refreshWifiList();
+        });
+        connect(wifiOffBtn, &QPushButton::clicked, this, [this]() {
+            QProcess::execute("nmcli", {"radio", "wifi", "off"});
+            refreshWifiList();
+        });
+        connect(scanBtn, &QPushButton::clicked, this, [this]() {
+            QProcess::execute("nmcli", {"device", "wifi", "rescan"});
+            refreshWifiList();
+        });
+        connect(connBtn, &QPushButton::clicked, this, [this]() {
+            int row = wifiTable_->currentRow();
+            if (row < 0 || !wifiTable_->item(row, 1)) return;
+            const QString ssid = wifiTable_->item(row, 1)->text();
+            const QString sec = wifiTable_->item(row, 3)->text();
+            QString pw;
+            if (!sec.isEmpty() && sec != "--") {
+                bool ok = false;
+                pw = QInputDialog::getText(this, "Connect to Wi-Fi", "Password for " + ssid + ":", QLineEdit::Password, QString(), &ok);
+                if (!ok) return;
+            }
+            QStringList args = {"device", "wifi", "connect", ssid};
+            if (!pw.isEmpty()) args << "password" << pw;
+            QProcess proc;
+            proc.start("nmcli", args);
+            proc.waitForFinished(8000);
+            wifiStatusLbl_->setText(proc.exitCode() == 0
+                ? ("Connected to " + ssid)
+                : ("Wi-Fi error: " + QString::fromUtf8(proc.readAllStandardError()).trimmed()));
+            refreshWifiList();
+        });
+        connect(discBtn, &QPushButton::clicked, this, [this]() {
+            QProcess::execute("sh", {"-c", "nmcli -t -f DEVICE,TYPE dev | awk -F: '$2==\"wifi\"{print $1}' | xargs -r -n1 nmcli dev disconnect"});
+            refreshWifiList();
+        });
+
+        refreshWifiList();
         addSection("wifi", "Wi-Fi & Network", p);
     }
 
-    // 2. Sound
+    // 2. Bluetooth (Real bluetoothctl controller & device manager)
+    {
+        const auto page = makePage("Bluetooth", "Real BlueZ (bluetoothctl) adapter power, scanning, pairing, and connections");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
+
+        btStatusLbl_ = new QLabel("Checking Bluetooth adapter...", p);
+        l->addWidget(btStatusLbl_);
+
+        auto* row = new QHBoxLayout();
+        auto* pwrOn = new QPushButton("Power ON", p);
+        auto* pwrOff = new QPushButton("Power OFF", p);
+        auto* scanBtn = new QPushButton("Scan (5s)", p);
+        auto* pairBtn = new QPushButton("Pair", p);
+        auto* connBtn = new QPushButton("Connect", p);
+        auto* discBtn = new QPushButton("Disconnect", p);
+        auto* remBtn = new QPushButton("Remove", p);
+        for (auto* b : {pwrOn, pwrOff, scanBtn, pairBtn, connBtn, discBtn, remBtn}) row->addWidget(b);
+        row->addStretch();
+        l->addLayout(row);
+
+        btTable_ = new QTableWidget(p);
+        btTable_->setColumnCount(3);
+        btTable_->setHorizontalHeaderLabels({"MAC Address", "Device Name", "State"});
+        btTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        btTable_->verticalHeader()->hide();
+        btTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        btTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        btTable_->setMinimumHeight(210);
+        l->addWidget(btTable_, 1);
+
+        auto selectedMac = [this]() -> QString {
+            int r = btTable_->currentRow();
+            return (r >= 0 && btTable_->item(r, 0)) ? btTable_->item(r, 0)->text() : QString();
+        };
+
+        connect(pwrOn, &QPushButton::clicked, this, [this]() {
+            QProcess::execute("bluetoothctl", {"power", "on"});
+            refreshBluetoothDevices();
+        });
+        connect(pwrOff, &QPushButton::clicked, this, [this]() {
+            QProcess::execute("bluetoothctl", {"power", "off"});
+            refreshBluetoothDevices();
+        });
+        connect(scanBtn, &QPushButton::clicked, this, [this]() {
+            btStatusLbl_->setText("Scanning Bluetooth devices (5s)...");
+            auto* proc = new QProcess(this);
+            connect(proc, &QProcess::finished, this, [this, proc](int, QProcess::ExitStatus) {
+                refreshBluetoothDevices();
+                proc->deleteLater();
+            });
+            proc->start("bluetoothctl", {"--timeout", "5", "scan", "on"});
+        });
+        connect(pairBtn, &QPushButton::clicked, this, [this, selectedMac]() {
+            QString mac = selectedMac();
+            if (!mac.isEmpty()) {
+                QProcess::execute("bluetoothctl", {"pair", mac});
+                refreshBluetoothDevices();
+            }
+        });
+        connect(connBtn, &QPushButton::clicked, this, [this, selectedMac]() {
+            QString mac = selectedMac();
+            if (!mac.isEmpty()) {
+                QProcess::execute("bluetoothctl", {"connect", mac});
+                refreshBluetoothDevices();
+            }
+        });
+        connect(discBtn, &QPushButton::clicked, this, [this, selectedMac]() {
+            QString mac = selectedMac();
+            if (!mac.isEmpty()) {
+                QProcess::execute("bluetoothctl", {"disconnect", mac});
+                refreshBluetoothDevices();
+            }
+        });
+        connect(remBtn, &QPushButton::clicked, this, [this, selectedMac]() {
+            QString mac = selectedMac();
+            if (!mac.isEmpty()) {
+                QProcess::execute("bluetoothctl", {"remove", mac});
+                refreshBluetoothDevices();
+            }
+        });
+
+        refreshBluetoothDevices();
+        addSection("bluetooth", "Bluetooth", p);
+    }
+
+    // 3. Sound
     {
         const auto page = makePage("Sound", "PipeWire / ALSA Master Volume Control");
         QWidget* p = page.first;
@@ -1695,13 +2213,13 @@ SettingsApp::SettingsApp(
         addSection("sound", "Sound", p);
     }
 
-    // 3. Displays
+    // 4. Displays
     {
         const auto page = makePage("Displays", "X11 / RandR screen mode & brightness controls");
         QWidget* p = page.first;
         QVBoxLayout* l = page.second;
         auto* resCombo = new QComboBox(p);
-        resCombo->addItems({"Auto (xrandr --auto)", "1920x1080", "1600x900", "1440x900", "1280x720"});
+        resCombo->addItems({"Auto (xrandr --auto)", "1920x1080", "1600x900", "1440x900", "1366x768", "1280x720", "1024x768"});
         auto* applyRes = new QPushButton("Apply Resolution", p);
         connect(applyRes, &QPushButton::clicked, this, [resCombo]() {
             QString txt = resCombo->currentText();
@@ -1724,7 +2242,7 @@ SettingsApp::SettingsApp(
         addSection("displays", "Displays", p);
     }
 
-    // 4. Wallpaper
+    // 5. Wallpaper
     {
         const auto page = makePage("Wallpaper", "Choose procedural desktop shaders or a local image file");
         QWidget* p = page.first;
@@ -1765,28 +2283,11 @@ SettingsApp::SettingsApp(
         addSection("wallpaper", "Wallpaper", p);
     }
 
-    // 5. Customize (Dock, Top Bar, Windows, Glass, Buttons)
+    // 6. Customize (Liquid Glass Blur, Dock Apps Add/Remove, Clock, Grid Snap, Window Buttons)
     {
-        const auto page = makePage("Customize", "Tune Dock, Top Bar, Rounded Windows, Blur, and Button Styles");
+        const auto page = makePage("Liquid Glass & Dock", "Add/remove Dock apps, tune Gaussian & Frost Glass Blur, Desktop Clock, and Grid Snap");
         QWidget* p = page.first;
         QVBoxLayout* l = page.second;
-
-        // Dock glass type
-        auto* dgLbl = new QLabel("Dock Glass Material:", p);
-        dgLbl->setStyleSheet("font-weight: 600;");
-        l->addWidget(dgLbl);
-        auto* dgRow = new QHBoxLayout();
-        for (const QString& gn : {"regular", "clear", "frosted", "smoked"}) {
-            auto* b = new QPushButton(gn.left(1).toUpper() + gn.mid(1), p);
-            connect(b, &QPushButton::clicked, this, [this, gn]() {
-                if (!prefs_) return;
-                prefs_->dockGlassType = DesktopCustomization::glassTypeFromName(gn);
-                prefs_->save();
-                if (onChanged_) onChanged_();
-            });
-            dgRow->addWidget(b);
-        }
-        l->addLayout(dgRow);
 
         auto addSlider = [&](const QString& label, int min, int max, int val, const QString& unit, const std::function<void(int)>& setter) {
             auto* row = new QHBoxLayout();
@@ -1808,6 +2309,107 @@ SettingsApp::SettingsApp(
             l->addWidget(sl);
         };
 
+        auto* blurHdr = new QLabel("Blur & Optical Glass Material", p);
+        blurHdr->setStyleSheet("font-weight: 700; font-size: 13px;");
+        l->addWidget(blurHdr);
+
+        addSlider("Gaussian Blur (Windows & Regular Glass)", 0, 20, static_cast<int>(std::lround(prefs_->gaussianBlur)), "px",
+                  [this](int v) { prefs_->gaussianBlur = static_cast<double>(v); });
+        addSlider("Frost Glass Blur (Frosted Glass Strength)", 0, 24, static_cast<int>(std::lround(prefs_->frostBlur)), "px",
+                  [this](int v) { prefs_->frostBlur = static_cast<double>(v); });
+
+        auto* dgLbl = new QLabel("Dock Glass Material:", p);
+        dgLbl->setStyleSheet("font-weight: 600;");
+        l->addWidget(dgLbl);
+        auto* dgRow = new QHBoxLayout();
+        for (const QString& gn : {"regular", "clear", "frosted", "smoked"}) {
+            auto* b = new QPushButton(gn.left(1).toUpper() + gn.mid(1), p);
+            connect(b, &QPushButton::clicked, this, [this, gn]() {
+                if (!prefs_) return;
+                prefs_->dockGlassType = DesktopCustomization::glassTypeFromName(gn);
+                prefs_->save();
+                if (onChanged_) onChanged_();
+            });
+            dgRow->addWidget(b);
+        }
+        l->addLayout(dgRow);
+
+        // Add / Remove & Reorder Dock Apps
+        auto* dockAppsHdr = new QLabel("Dock Applications (Add / Remove & Order)", p);
+        dockAppsHdr->setStyleSheet("font-weight: 700; font-size: 13px;");
+        l->addWidget(dockAppsHdr);
+
+        auto* dockList = new QListWidget(p);
+        dockList->setFixedHeight(175);
+        auto rebuildDockChecklist = [this, dockList]() {
+            dockList->blockSignals(true);
+            dockList->clear();
+            // Pinned first in exact order
+            for (const QString& pk : prefs_->pinnedApps) {
+                AppMetaInfo m = appMetaForKey(pk);
+                if (m.key != pk) continue;
+                auto* it = new QListWidgetItem(Icons::appIcon(m.key, 20), m.label, dockList);
+                it->setData(Qt::UserRole, m.key);
+                it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
+                it->setCheckState(Qt::Checked);
+            }
+            // Remaining unpinned apps
+            for (const auto& m : allAppsMeta()) {
+                if (m.id == AppId::Trash) continue;
+                if (prefs_->pinnedApps.contains(m.key)) continue;
+                auto* it = new QListWidgetItem(Icons::appIcon(m.key, 20), m.label, dockList);
+                it->setData(Qt::UserRole, m.key);
+                it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
+                it->setCheckState(Qt::Unchecked);
+            }
+            dockList->blockSignals(false);
+        };
+        rebuildDockChecklist();
+        connect(dockList, &QListWidget::itemChanged, this, [this](QListWidgetItem* item) {
+            if (!prefs_ || !item) return;
+            const QString key = item->data(Qt::UserRole).toString();
+            if (item->checkState() == Qt::Checked) {
+                if (!prefs_->pinnedApps.contains(key)) prefs_->pinnedApps.append(key);
+            } else {
+                if (prefs_->pinnedApps.size() > 1) prefs_->pinnedApps.removeAll(key);
+            }
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+        l->addWidget(dockList);
+
+        auto* ordRow = new QHBoxLayout();
+        auto* upBtn = new QPushButton("Move Left / Up", p);
+        auto* downBtn = new QPushButton("Move Right / Down", p);
+        connect(upBtn, &QPushButton::clicked, this, [this, dockList, rebuildDockChecklist]() {
+            auto* cur = dockList->currentItem();
+            if (!cur) return;
+            QString k = cur->data(Qt::UserRole).toString();
+            int idx = static_cast<int>(prefs_->pinnedApps.indexOf(k));
+            if (idx > 0) {
+                prefs_->pinnedApps.swapItemsAt(idx, idx - 1);
+                prefs_->save();
+                rebuildDockChecklist();
+                if (onChanged_) onChanged_();
+            }
+        });
+        connect(downBtn, &QPushButton::clicked, this, [this, dockList, rebuildDockChecklist]() {
+            auto* cur = dockList->currentItem();
+            if (!cur) return;
+            QString k = cur->data(Qt::UserRole).toString();
+            int idx = static_cast<int>(prefs_->pinnedApps.indexOf(k));
+            if (idx >= 0 && idx + 1 < static_cast<int>(prefs_->pinnedApps.size())) {
+                prefs_->pinnedApps.swapItemsAt(idx, idx + 1);
+                prefs_->save();
+                rebuildDockChecklist();
+                if (onChanged_) onChanged_();
+            }
+        });
+        ordRow->addWidget(upBtn);
+        ordRow->addWidget(downBtn);
+        ordRow->addStretch();
+        l->addLayout(ordRow);
+
         addSlider("Dock Transparency", 15, 95, prefs_->dockOpacity, "%", [this](int v) { prefs_->dockOpacity = v; });
         addSlider("Dock Corner Radius", 10, 32, prefs_->dockCornerRadius, "px", [this](int v) { prefs_->dockCornerRadius = v; });
         addSlider("Dock Icon Size", 36, 68, prefs_->dockIconSize, "px", [this](int v) { prefs_->dockIconSize = v; });
@@ -1820,6 +2422,69 @@ SettingsApp::SettingsApp(
             if (onChanged_) onChanged_();
         });
         l->addWidget(magChk);
+
+        // Desktop Grid & Clock Customization
+        auto* clkHdr = new QLabel("Desktop Clock & Icon Grid", p);
+        clkHdr->setStyleSheet("font-weight: 700; font-size: 13px;");
+        l->addWidget(clkHdr);
+
+        auto* gridChk = new QCheckBox("Snap Dragged Desktop Icons to Grid", p);
+        gridChk->setChecked(prefs_->desktopGridSnap);
+        connect(gridChk, &QCheckBox::toggled, this, [this](bool c) {
+            prefs_->desktopGridSnap = c;
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+        l->addWidget(gridChk);
+
+        auto* showClkChk = new QCheckBox("Show Desktop Clock (you can also drag or right-click clock on Desktop)", p);
+        showClkChk->setChecked(prefs_->showClock);
+        connect(showClkChk, &QCheckBox::toggled, this, [this](bool c) {
+            prefs_->showClock = c;
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+        l->addWidget(showClkChk);
+
+        auto* clkRow = new QHBoxLayout();
+        auto* placeCombo = new QComboBox(p);
+        placeCombo->addItem("Top Center", "top-center");
+        placeCombo->addItem("Top Left", "top-left");
+        placeCombo->addItem("Top Right", "top-right");
+        placeCombo->addItem("Center", "center");
+        placeCombo->addItem("Custom Dragged Position", "custom");
+        int pIdx = placeCombo->findData(prefs_->clockPlacement);
+        if (pIdx >= 0) placeCombo->setCurrentIndex(pIdx);
+        connect(placeCombo, &QComboBox::currentIndexChanged, this, [this, placeCombo](int) {
+            prefs_->clockPlacement = placeCombo->currentData().toString();
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+
+        auto* styleCombo = new QComboBox(p);
+        styleCombo->addItem("Liquid Glass Digits", "glass");
+        styleCombo->addItem("Frosted Stencil Digits", "stencil");
+        int sIdx = styleCombo->findData(prefs_->clockStyle);
+        if (sIdx >= 0) styleCombo->setCurrentIndex(sIdx);
+        connect(styleCombo, &QComboBox::currentIndexChanged, this, [this, styleCombo](int) {
+            prefs_->clockStyle = styleCombo->currentData().toString();
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+
+        auto* fmt24Chk = new QCheckBox("24-Hour", p);
+        fmt24Chk->setChecked(prefs_->clockFormat24h);
+        connect(fmt24Chk, &QCheckBox::toggled, this, [this](bool c) {
+            prefs_->clockFormat24h = c;
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+        clkRow->addWidget(new QLabel("Position:", p));
+        clkRow->addWidget(placeCombo);
+        clkRow->addWidget(new QLabel("Style:", p));
+        clkRow->addWidget(styleCombo);
+        clkRow->addWidget(fmt24Chk);
+        l->addLayout(clkRow);
 
         addSlider("Top Bar Height", 24, 38, prefs_->topBarHeight, "px", [this](int v) { prefs_->topBarHeight = v; });
         addSlider("Top Bar Transparency", 15, 95, prefs_->topBarOpacity, "%", [this](int v) { prefs_->topBarOpacity = v; });
@@ -1845,10 +2510,10 @@ SettingsApp::SettingsApp(
         l->addLayout(btnRow);
 
         l->addStretch();
-        addSection("customize", "Customize", p);
+        addSection("customize", "Liquid Glass & Dock", p);
     }
 
-    // 6. Appearance & Glass
+    // 7. Appearance & Glass
     {
         const auto page = makePage("Appearance & Glass", "Dark / Light mode & global Liquid Glass optical presets");
         QWidget* p = page.first;
@@ -1876,21 +2541,127 @@ SettingsApp::SettingsApp(
         addSection("appearance", "Appearance & Glass", p);
     }
 
-    // 7. Lock & Security
+    // 8. Lock Screen & Password Customization
     {
-        const auto page = makePage("Lock & Security", "Screen lock and session access");
+        const auto page = makePage("Lock & Security", "Set Lock Screen password, customize lock clock & wallpaper, or lock immediately");
         QWidget* p = page.first;
         QVBoxLayout* l = page.second;
+
+        auto* lockStat = new QLabel(
+            prefs_->lockPasswordHash.isEmpty()
+                ? "Lock Protection: None (anyone can click/press Enter to unlock)"
+                : "Lock Protection: Password Enabled",
+            p
+        );
+        lockStat->setStyleSheet("font-weight: 600; color: #38BDF8;");
+        l->addWidget(lockStat);
+
+        auto* pwForm = new QGridLayout();
+        auto* pwEdit1 = new QLineEdit(p);
+        pwEdit1->setEchoMode(QLineEdit::Password);
+        pwEdit1->setPlaceholderText("New lock screen password");
+        auto* pwEdit2 = new QLineEdit(p);
+        pwEdit2->setEchoMode(QLineEdit::Password);
+        pwEdit2->setPlaceholderText("Confirm password");
+        auto* setPwBtn = new QPushButton("Save Password", p);
+        auto* clrPwBtn = new QPushButton("Remove Password", p);
+        pwForm->addWidget(new QLabel("Password:", p), 0, 0);
+        pwForm->addWidget(pwEdit1, 0, 1);
+        pwForm->addWidget(new QLabel("Confirm:", p), 1, 0);
+        pwForm->addWidget(pwEdit2, 1, 1);
+        pwForm->addWidget(setPwBtn, 0, 2);
+        pwForm->addWidget(clrPwBtn, 1, 2);
+        l->addLayout(pwForm);
+
+        connect(setPwBtn, &QPushButton::clicked, this, [this, pwEdit1, pwEdit2, lockStat]() {
+            const QString a = pwEdit1->text();
+            const QString b = pwEdit2->text();
+            if (a.isEmpty() || a != b) {
+                lockStat->setText("Passwords must match and cannot be empty.");
+                return;
+            }
+            prefs_->lockPasswordHash = QString::fromLatin1(
+                QCryptographicHash::hash(a.toUtf8(), QCryptographicHash::Sha256).toHex());
+            prefs_->save();
+            pwEdit1->clear();
+            pwEdit2->clear();
+            lockStat->setText("Lock Protection: Password Enabled");
+        });
+        connect(clrPwBtn, &QPushButton::clicked, this, [this, lockStat]() {
+            prefs_->lockPasswordHash.clear();
+            prefs_->save();
+            lockStat->setText("Lock Protection: None (Password Removed)");
+        });
+
+        auto* nameRow = new QHBoxLayout();
+        auto* dispEdit = new QLineEdit(prefs_->lockDisplayName.isEmpty() ? tel.username : prefs_->lockDisplayName, p);
+        auto* saveNameBtn = new QPushButton("Update Name", p);
+        connect(saveNameBtn, &QPushButton::clicked, this, [this, dispEdit]() {
+            prefs_->lockDisplayName = dispEdit->text().trimmed();
+            prefs_->save();
+            if (onChanged_) onChanged_();
+        });
+        auto* lockStyleCombo = new QComboBox(p);
+        lockStyleCombo->addItem("Frosted Stencil Clock", "stencil");
+        lockStyleCombo->addItem("Liquid Glass Clock", "glass");
+        int lsIdx = lockStyleCombo->findData(prefs_->lockClockStyle);
+        if (lsIdx >= 0) lockStyleCombo->setCurrentIndex(lsIdx);
+        connect(lockStyleCombo, &QComboBox::currentIndexChanged, this, [this, lockStyleCombo](int) {
+            prefs_->lockClockStyle = lockStyleCombo->currentData().toString();
+            prefs_->save();
+        });
+        nameRow->addWidget(new QLabel("Lock Name:", p));
+        nameRow->addWidget(dispEdit, 1);
+        nameRow->addWidget(saveNameBtn);
+        nameRow->addWidget(new QLabel("Clock:", p));
+        nameRow->addWidget(lockStyleCombo);
+        l->addLayout(nameRow);
+
+        l->addWidget(new QLabel("Lock Screen Wallpaper:", p));
+        auto* wpGrid = new QGridLayout();
+        const auto wps = WallpaperRenderer::presets();
+        for (int i = 0; i < wps.size(); ++i) {
+            const auto& wp = wps[i];
+            auto* card = new QPushButton(p);
+            card->setFixedSize(150, 96);
+            QImage prev = wallpaperRenderer_->renderPreview(QSize(136, 66), wp.id);
+            card->setIcon(QIcon(QPixmap::fromImage(prev)));
+            card->setIconSize(QSize(136, 66));
+            card->setText(wp.name);
+            connect(card, &QPushButton::clicked, this, [this, wp, lockStat]() {
+                prefs_->lockWallpaper = wp.id;
+                prefs_->save();
+                lockStat->setText("Lock wallpaper set to " + wp.name);
+            });
+            wpGrid->addWidget(card, i / 3, i % 3);
+        }
+        l->addLayout(wpGrid);
+
+        auto* actRow = new QHBoxLayout();
+        auto* customLockWp = new QPushButton("Choose Custom Lock Wallpaper...", p);
+        connect(customLockWp, &QPushButton::clicked, this, [this, lockStat]() {
+            QString path = QFileDialog::getOpenFileName(this, "Choose Lock Screen Wallpaper", QDir::homePath(), "Images (*.png *.jpg *.jpeg *.webp)");
+            if (!path.isEmpty()) {
+                prefs_->lockWallpaper = WallpaperId::Custom;
+                prefs_->lockCustomWallpaperPath = path;
+                prefs_->save();
+                lockStat->setText("Lock wallpaper set to custom image.");
+            }
+        });
         auto* lockBtn = new QPushButton("Lock Screen Now", p);
+        lockBtn->setStyleSheet("QPushButton { background: #2563EB; color: white; border: none; border-radius: 7px; padding: 7px 14px; font-weight: 600; }");
         connect(lockBtn, &QPushButton::clicked, this, [this]() {
             if (onLockScreen_) onLockScreen_();
         });
-        l->addWidget(lockBtn, 0, Qt::AlignLeft);
+        actRow->addWidget(customLockWp);
+        actRow->addStretch();
+        actRow->addWidget(lockBtn);
+        l->addLayout(actRow);
         l->addStretch();
         addSection("privacy", "Lock & Security", p);
     }
 
-    // 8. Storage
+    // 9. Storage
     {
         const auto page = makePage("Storage", "Real Linux disk capacity on /");
         QWidget* p = page.first;
@@ -1905,7 +2676,7 @@ SettingsApp::SettingsApp(
         addSection("storage", "Storage", p);
     }
 
-    // 9. Hardware & Drivers (real Linux input test + lsmod + xinput + lspci)
+    // 10. Hardware & Drivers
     {
         const auto page = makePage("Hardware & Drivers", "Live X11 mouse/keyboard test and active Debian kernel drivers");
         QWidget* p = page.first;
@@ -1941,7 +2712,7 @@ SettingsApp::SettingsApp(
         addSection("drivers", "Hardware & Drivers", p);
     }
 
-    // 10. System Monitor
+    // 11. System Monitor
     {
         const auto page = makePage("System Monitor", "Live /proc/stat CPU, /proc/meminfo RAM, and Linux process table");
         QWidget* p = page.first;
@@ -1964,23 +2735,29 @@ SettingsApp::SettingsApp(
         addSection("monitor", "System Monitor", p);
     }
 
-    // 11. APT Software
+    // 12. APT Software (Search + Install + Remove)
     {
-        const auto page = makePage("APT Software", "Real Debian dpkg & apt-cache package center");
+        const auto page = makePage("APT Software", "Real Debian dpkg & apt-get package manager");
         QWidget* p = page.first;
         QVBoxLayout* l = page.second;
         auto* row = new QHBoxLayout();
         aptSearch_ = new QLineEdit(p);
         aptSearch_->setPlaceholderText("Search Debian packages (e.g. vlc, gimp, htop)...");
         auto* searchBtn = new QPushButton("Search APT", p);
+        auto* instPkgBtn = new QPushButton("Install Selected", p);
+        auto* remPkgBtn = new QPushButton("Remove Selected", p);
         row->addWidget(aptSearch_, 1);
         row->addWidget(searchBtn);
-        aptStatus_ = new QLabel("Showing installed dpkg packages", p);
+        row->addWidget(instPkgBtn);
+        row->addWidget(remPkgBtn);
+        aptStatus_ = new QLabel("Search or view Debian packages", p);
         aptTable_ = new QTableWidget(p);
         aptTable_->setColumnCount(3);
         aptTable_->setHorizontalHeaderLabels({"Package", "Version", "Description"});
         aptTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
         aptTable_->verticalHeader()->hide();
+        aptTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        aptTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         aptTable_->setMinimumHeight(260);
         connect(searchBtn, &QPushButton::clicked, this, [this]() {
             QString q = aptSearch_->text().trimmed();
@@ -1993,11 +2770,35 @@ SettingsApp::SettingsApp(
             aptTable_->setRowCount(rowCount);
             for (int r = 0; r < rowCount; ++r) {
                 QStringList parts = lines[r].contains('\t') ? lines[r].split('\t') : lines[r].split(" - ");
-                aptTable_->setItem(r, 0, new QTableWidgetItem(parts.value(0)));
+                aptTable_->setItem(r, 0, new QTableWidgetItem(parts.value(0).trimmed()));
                 aptTable_->setItem(r, 1, new QTableWidgetItem(parts.size() > 2 ? parts.value(1) : "repo"));
                 aptTable_->setItem(r, 2, new QTableWidgetItem(parts.size() > 2 ? parts.value(2) : parts.value(1)));
             }
             aptStatus_->setText(QString("Found %1 packages").arg(lines.size()));
+        });
+        connect(instPkgBtn, &QPushButton::clicked, this, [this]() {
+            int r = aptTable_->currentRow();
+            if (r < 0 || !aptTable_->item(r, 0)) return;
+            QString pkg = aptTable_->item(r, 0)->text().trimmed();
+            aptStatus_->setText("Installing " + pkg + "...");
+            auto* proc = new QProcess(this);
+            connect(proc, &QProcess::finished, this, [this, pkg, proc](int code, QProcess::ExitStatus) {
+                aptStatus_->setText(code == 0 ? ("Installed " + pkg) : ("Failed installing " + pkg));
+                proc->deleteLater();
+            });
+            proc->start("sudo", {"apt-get", "install", "-y", pkg});
+        });
+        connect(remPkgBtn, &QPushButton::clicked, this, [this]() {
+            int r = aptTable_->currentRow();
+            if (r < 0 || !aptTable_->item(r, 0)) return;
+            QString pkg = aptTable_->item(r, 0)->text().trimmed();
+            aptStatus_->setText("Removing " + pkg + "...");
+            auto* proc = new QProcess(this);
+            connect(proc, &QProcess::finished, this, [this, pkg, proc](int code, QProcess::ExitStatus) {
+                aptStatus_->setText(code == 0 ? ("Removed " + pkg) : ("Failed removing " + pkg));
+                proc->deleteLater();
+            });
+            proc->start("sudo", {"apt-get", "remove", "-y", pkg});
         });
         l->addLayout(row);
         l->addWidget(aptStatus_);
@@ -2005,7 +2806,7 @@ SettingsApp::SettingsApp(
         addSection("apt", "APT Software", p);
     }
 
-    // 12. General · About
+    // 13. General · About
     {
         const auto page = makePage(tel.prettyOs, "Native C++20 Qt6 Desktop · Real Debian Linux Kernel");
         QWidget* p = page.first;
@@ -2015,9 +2816,10 @@ SettingsApp::SettingsApp(
         l->addWidget(new QLabel(QString("Memory: %1 GB").arg(tel.totalMemGb, 0, 'f', 1), p));
         l->addWidget(new QLabel("Compositor: Openbox + Native chapri-shell Optical Glass", p));
         l->addWidget(new QLabel("Uptime: " + tel.uptime, p));
-        auto* instBtn = new QPushButton("Install Chapri OS to Disk (Calamares)", p);
-        connect(instBtn, &QPushButton::clicked, this, []() {
-            QProcess::startDetached("sh", {"-c", "sudo calamares || calamares"});
+        auto* instBtn = new QPushButton("Open Chapri OS & USB Portable Installer...", p);
+        connect(instBtn, &QPushButton::clicked, this, [this]() {
+            if (onOpenInstaller_) onOpenInstaller_();
+            else QProcess::startDetached("sh", {"-c", "sudo calamares || calamares"});
         });
         l->addWidget(instBtn, 0, Qt::AlignLeft);
         l->addStretch();
@@ -2054,6 +2856,66 @@ void SettingsApp::selectSection(const QString& id) {
         ).arg(active ? "#3B82F6" : "transparent",
               active ? "#FFFFFF" : (prefs_ && !prefs_->darkMode ? "#18181B" : "#E4E4E7"),
               active ? "600" : "500"));
+    }
+}
+
+void SettingsApp::refreshWifiList() {
+    if (!wifiTable_) return;
+    wifiTable_->setRowCount(0);
+    QProcess proc;
+    proc.start("nmcli", {"-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list"});
+    if (!proc.waitForFinished(2500)) return;
+    const QStringList lines = QString::fromUtf8(proc.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+    for (const QString& line : lines) {
+        const QStringList parts = line.split(':');
+        if (parts.size() < 3) continue;
+        const int r = wifiTable_->rowCount();
+        wifiTable_->insertRow(r);
+        wifiTable_->setItem(r, 0, new QTableWidgetItem(parts.value(0) == "*" ? "● Connected" : ""));
+        wifiTable_->setItem(r, 1, new QTableWidgetItem(parts.value(1).isEmpty() ? "<Hidden>" : parts.value(1)));
+        wifiTable_->setItem(r, 2, new QTableWidgetItem(parts.value(2) + "%"));
+        wifiTable_->setItem(r, 3, new QTableWidgetItem(parts.value(3)));
+    }
+}
+
+void SettingsApp::refreshBluetoothDevices() {
+    if (!btTable_ || !btStatusLbl_) return;
+    QProcess showProc;
+    showProc.start("bluetoothctl", {"show"});
+    if (showProc.waitForFinished(1500)) {
+        const QString info = QString::fromUtf8(showProc.readAllStandardOutput());
+        if (info.contains("Powered: yes")) btStatusLbl_->setText("Bluetooth Adapter: Powered ON");
+        else if (info.contains("Powered: no")) btStatusLbl_->setText("Bluetooth Adapter: Powered OFF");
+        else if (info.trimmed().isEmpty()) btStatusLbl_->setText("No Bluetooth controller detected (or bluetoothd stopped)");
+        else btStatusLbl_->setText("Bluetooth Adapter Ready");
+    }
+
+    btTable_->setRowCount(0);
+    QProcess devProc;
+    devProc.start("bluetoothctl", {"devices"});
+    if (!devProc.waitForFinished(1500)) return;
+    const QStringList lines = QString::fromUtf8(devProc.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+    for (const QString& line : lines) {
+        // Format: Device XX:XX:XX:XX:XX:XX Name
+        if (!line.startsWith("Device ")) continue;
+        const QString rest = line.mid(7);
+        const int sp = rest.indexOf(' ');
+        const QString mac = (sp > 0) ? rest.left(sp) : rest;
+        const QString name = (sp > 0) ? rest.mid(sp + 1) : mac;
+
+        QString state = "Discovered";
+        QProcess infoP;
+        infoP.start("bluetoothctl", {"info", mac});
+        if (infoP.waitForFinished(800)) {
+            const QString inf = QString::fromUtf8(infoP.readAllStandardOutput());
+            if (inf.contains("Connected: yes")) state = "Connected";
+            else if (inf.contains("Paired: yes")) state = "Paired";
+        }
+        const int r = btTable_->rowCount();
+        btTable_->insertRow(r);
+        btTable_->setItem(r, 0, new QTableWidgetItem(mac));
+        btTable_->setItem(r, 1, new QTableWidgetItem(name));
+        btTable_->setItem(r, 2, new QTableWidgetItem(state));
     }
 }
 

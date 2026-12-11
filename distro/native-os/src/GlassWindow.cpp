@@ -101,6 +101,14 @@ GlassWindow::GlassWindow(
     connect(minBtn_, &QPushButton::clicked, this, [this]() { emit minimizeRequested(this); });
     connect(maxBtn_, &QPushButton::clicked, this, [this]() { toggleMaximize(); });
 
+    glassDebounceTimer_ = new QTimer(this);
+    glassDebounceTimer_->setSingleShot(true);
+    glassDebounceTimer_->setInterval(36);
+    connect(glassDebounceTimer_, &QTimer::timeout, this, [this]() {
+        rebuildGlassCache();
+        update();
+    });
+
     rebuildButtonStyle();
 }
 
@@ -130,10 +138,14 @@ void GlassWindow::setMinimizedToDock(bool m) {
 void GlassWindow::toggleMaximize() {
     if (maximized_) {
         maximized_ = false;
+        snapped_ = false;
         if (normalGeom_.isValid()) setGeometry(normalGeom_);
     } else {
-        normalGeom_ = geometry();
+        if (!snapped_) {
+            normalGeom_ = geometry();
+        }
         maximized_ = true;
+        snapped_ = false;
         if (safeArea_.isValid()) {
             setGeometry(safeArea_);
         } else if (parentWidget()) {
@@ -246,19 +258,41 @@ void GlassWindow::rebuildGlassCache() {
     const QImage& scene = sceneProvider_();
     if (scene.isNull()) return;
 
-    const QString sig = QString("%1_%2_%3_%4_%5_%6_%7_%8")
+    const QString sig = QString("%1_%2_%3_%4_%5_%6_%7_%8_%9")
         .arg(geometry().x()).arg(geometry().y())
         .arg(width()).arg(height())
         .arg(prefs_->windowRadius)
-        .arg(prefs_->windowBlur, 0, 'f', 1)
+        .arg(prefs_->gaussianBlur, 0, 'f', 1)
+        .arg(prefs_->frostBlur, 0, 'f', 1)
         .arg(prefs_->windowOpacity)
         .arg(prefs_->darkMode ? 1 : 0);
     if (sig == lastGlassSig_ && !glassFrameCache_.isNull()) return;
 
-    GlassParams wp = prefs_->resolvedPanelGlass(GlassType::Regular, prefs_->windowOpacity, prefs_->windowBlur);
+    GlassParams wp = prefs_->resolvedPanelGlass(GlassType::Regular, prefs_->windowOpacity, prefs_->gaussianBlur);
     glassFrameCache_ = GlassRenderer::renderGlassPanel(scene, geometry(), prefs_->windowRadius, wp, prefs_->darkMode);
     lastGlassGeom_ = geometry();
     lastGlassSig_ = sig;
+}
+
+void GlassWindow::scheduleGlassRebuild() {
+    if (glassDebounceTimer_) {
+        glassDebounceTimer_->start();
+    }
+}
+
+QRect GlassWindow::computeSnapRect(const QPoint& parentCursorPos) const {
+    if (!safeArea_.isValid()) return {};
+    if (parentCursorPos.y() <= safeArea_.top() + 6) {
+        return safeArea_;
+    }
+    if (parentCursorPos.x() <= safeArea_.left() + 8) {
+        return QRect(safeArea_.left(), safeArea_.top(), safeArea_.width() / 2 - 4, safeArea_.height());
+    }
+    if (parentCursorPos.x() >= safeArea_.right() - 8) {
+        int half = safeArea_.width() / 2;
+        return QRect(safeArea_.left() + half + 4, safeArea_.top(), safeArea_.width() - half - 4, safeArea_.height());
+    }
+    return {};
 }
 
 int GlassWindow::detectEdge(const QPoint& pos) const {
@@ -304,11 +338,20 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
                     resizeStartGeom_ = geometry();
                     return true;
                 }
-                if (!maximized_) {
-                    dragging_ = true;
-                    dragOffset_ = me->globalPosition().toPoint() - pos();
-                    return true;
+                if (maximized_ || snapped_) {
+                    // Restore normal width seamlessly while dragging (Windows-style restore on drag)
+                    QRect restored = normalGeom_.isValid() ? normalGeom_ : QRect(x(), y(), qMax(minW_, 720), qMax(minH_, 480));
+                    double ratio = static_cast<double>(me->position().toPoint().x()) / qMax(1, width());
+                    maximized_ = false;
+                    snapped_ = false;
+                    int newX = mapToParent(me->position().toPoint()).x() - static_cast<int>(restored.width() * ratio);
+                    int newY = qMax(safeArea_.isValid() ? safeArea_.top() : 28, y());
+                    setGeometry(newX, newY, restored.width(), restored.height());
                 }
+                dragging_ = true;
+                dragOffset_ = me->globalPosition().toPoint() - pos();
+                pendingSnapRect_ = QRect();
+                return true;
             }
         } else if (event->type() == QEvent::MouseMove) {
             auto* me = static_cast<QMouseEvent*>(event);
@@ -318,7 +361,14 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
                 int maxTop = qMax(minTop, safeArea_.isValid() ? safeArea_.bottom() - 36 : 900);
                 np.setY(qBound(minTop, np.y(), maxTop));
                 move(np);
-                rebuildGlassCache();
+                if (parentWidget()) {
+                    QPoint parentPt = parentWidget()->mapFromGlobal(me->globalPosition().toPoint());
+                    QRect snap = computeSnapRect(parentPt);
+                    if (snap != pendingSnapRect_) {
+                        pendingSnapRect_ = snap;
+                        emit snapPreviewChanged(pendingSnapRect_, pendingSnapRect_.isValid());
+                    }
+                }
                 update();
                 return true;
             }
@@ -344,14 +394,29 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
                     g.setHeight(newH);
                 }
                 setGeometry(g);
-                rebuildGlassCache();
                 update();
                 return true;
             }
             updateCursorForPos(me->position().toPoint() + titleBar_->pos());
         } else if (event->type() == QEvent::MouseButtonRelease) {
+            bool wasDragging = dragging_;
+            bool wasResizing = (resizeEdges_ != EdgeNone);
             dragging_ = false;
             resizeEdges_ = EdgeNone;
+            if (wasDragging && pendingSnapRect_.isValid()) {
+                normalGeom_ = geometry();
+                snapped_ = true;
+                maximized_ = (pendingSnapRect_ == safeArea_);
+                setGeometry(pendingSnapRect_);
+                pendingSnapRect_ = QRect();
+                emit snapPreviewChanged(QRect(), false);
+            } else if (wasDragging) {
+                emit snapPreviewChanged(QRect(), false);
+            }
+            if (wasDragging || wasResizing) {
+                scheduleGlassRebuild();
+                update();
+            }
         } else if (event->type() == QEvent::MouseButtonDblClick) {
             toggleMaximize();
             return true;
@@ -361,7 +426,11 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void GlassWindow::paintEvent(QPaintEvent* /*event*/) {
-    rebuildGlassCache();
+    const bool interacting = dragging_ || (resizeEdges_ != EdgeNone);
+    if (!interacting && glassFrameCache_.isNull()) {
+        rebuildGlassCache();
+    }
+
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
 
@@ -372,7 +441,17 @@ void GlassWindow::paintEvent(QPaintEvent* /*event*/) {
     clipPath.addRoundedRect(rect().adjusted(0, 0, -1, -1), rad, rad);
     p.setClipPath(clipPath);
 
-    if (!glassFrameCache_.isNull()) {
+    if (interacting && sceneProvider_) {
+        const QImage& scene = sceneProvider_();
+        if (!scene.isNull()) {
+            // Fast 60fps direct wallpaper blit during active drag/resize (zero CPU shader stall)
+            p.drawImage(rect(), scene, geometry().intersected(scene.rect()));
+        } else {
+            p.fillPath(clipPath, dark ? QColor(18, 20, 26, 225) : QColor(250, 250, 252, 230));
+        }
+    } else if (!glassFrameCache_.isNull() && glassFrameCache_.size() == size()) {
+        p.drawImage(rect(), glassFrameCache_);
+    } else if (!glassFrameCache_.isNull()) {
         p.drawImage(rect(), glassFrameCache_);
     } else {
         p.fillPath(clipPath, dark ? QColor(18, 20, 26, 225) : QColor(250, 250, 252, 230));
@@ -400,7 +479,9 @@ void GlassWindow::paintEvent(QPaintEvent* /*event*/) {
 
 void GlassWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    rebuildGlassCache();
+    if (resizeEdges_ == EdgeNone) {
+        scheduleGlassRebuild();
+    }
 }
 
 void GlassWindow::mousePressEvent(QMouseEvent* event) {
@@ -438,7 +519,6 @@ void GlassWindow::mouseMoveEvent(QMouseEvent* event) {
             g.setHeight(qMax(minH_, resizeStartGeom_.height() + delta.y()));
         }
         setGeometry(g);
-        rebuildGlassCache();
         update();
         event->accept();
         return;
@@ -448,8 +528,13 @@ void GlassWindow::mouseMoveEvent(QMouseEvent* event) {
 }
 
 void GlassWindow::mouseReleaseEvent(QMouseEvent* event) {
+    const bool wasResizing = (resizeEdges_ != EdgeNone);
     dragging_ = false;
     resizeEdges_ = EdgeNone;
+    emit snapPreviewChanged(QRect(), false);
+    if (wasResizing) {
+        scheduleGlassRebuild();
+    }
     QWidget::mouseReleaseEvent(event);
 }
 

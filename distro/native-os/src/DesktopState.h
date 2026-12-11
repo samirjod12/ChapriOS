@@ -33,6 +33,7 @@ enum class AppId {
     Calculator,
     Preview,
     Settings,
+    Installer,
     Trash
 };
 
@@ -103,6 +104,8 @@ struct DesktopCustomization {
 
     int windowRadius = 16;
     double windowBlur = 2.8;
+    double gaussianBlur = 3.2;
+    double frostBlur = 8.5;
     int windowOpacity = 54;
     WindowButtonSide windowButtonSide = WindowButtonSide::Left;
     WindowButtonStyle windowButtonStyle = WindowButtonStyle::Traffic;
@@ -110,9 +113,27 @@ struct DesktopCustomization {
     int uiScale = 100;
     bool showGlassPill = false;
 
+    // Desktop icon grid snapping
+    bool desktopGridSnap = true;
+    int desktopGridCell = 104;
+
+    // Movable / removable / customizable desktop clock
+    bool showClock = true;
+    QString clockPlacement = "top-center"; // top-center, top-left, top-right, center, custom
+    QPoint clockPos = QPoint(-1, -1);
+    bool clockFormat24h = true;
+    QString clockStyle = "glass"; // glass, stencil
+
+    // Lock screen customization & password (SHA-256 hex; empty = no password)
+    QString lockPasswordHash;
+    QString lockDisplayName;
+    WallpaperId lockWallpaper = WallpaperId::Tahoe;
+    QString lockCustomWallpaperPath;
+    QString lockClockStyle = "stencil"; // stencil, glass
+
     QStringList pinnedApps = {
         "finder", "launchpad", "liquidglass", "safari",
-        "notes", "photos", "terminal", "calculator", "settings"
+        "notes", "photos", "terminal", "calculator", "settings", "installer"
     };
 
     static QString glassTypeName(GlassType t) {
@@ -159,26 +180,26 @@ struct DesktopCustomization {
         switch (t) {
             case GlassType::Clear:
                 out.refraction = 0.95;
-                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : 0.9;
+                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : qMax(0.2, gaussianBlur * 0.3);
                 out.tintAlpha = y * 0.45;
                 out.bezelWidth = 10.0;
                 break;
             case GlassType::Frosted:
                 out.refraction = 0.65;
-                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : 5.6;
-                out.tintAlpha = y * (darkMode ? 0.85 : 0.72);
+                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : frostBlur;
+                out.tintAlpha = y * (darkMode ? 0.86 : 0.74);
                 out.bezelWidth = 14.0;
                 break;
             case GlassType::Smoked:
                 out.refraction = 0.55;
-                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : 3.8;
+                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : qMax(2.0, gaussianBlur * 1.15);
                 out.tintAlpha = qMin(0.92, y * 1.15);
                 out.bezelWidth = 12.0;
                 break;
             case GlassType::Regular:
             default:
                 out.refraction = 0.80;
-                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : 2.6;
+                out.blurRadius = (blurOverride >= 0.0) ? blurOverride : gaussianBlur;
                 out.tintAlpha = y * (darkMode ? 0.70 : 0.55);
                 out.bezelWidth = 12.0;
                 break;
@@ -215,12 +236,31 @@ struct DesktopCustomization {
         obj["topBarOpacity"] = topBarOpacity;
         obj["windowRadius"] = windowRadius;
         obj["windowBlur"] = windowBlur;
+        obj["gaussianBlur"] = gaussianBlur;
+        obj["frostBlur"] = frostBlur;
         obj["windowOpacity"] = windowOpacity;
         obj["windowButtonSide"] = (windowButtonSide == WindowButtonSide::Right) ? "right" : "left";
         obj["windowButtonStyle"] = (windowButtonStyle == WindowButtonStyle::Glass) ? "glass"
             : (windowButtonStyle == WindowButtonStyle::Minimal ? "minimal" : "traffic");
         obj["uiScale"] = uiScale;
         obj["showGlassPill"] = showGlassPill;
+
+        obj["desktopGridSnap"] = desktopGridSnap;
+        obj["desktopGridCell"] = desktopGridCell;
+
+        obj["showClock"] = showClock;
+        obj["clockPlacement"] = clockPlacement;
+        obj["clockPosX"] = clockPos.x();
+        obj["clockPosY"] = clockPos.y();
+        obj["clockFormat24h"] = clockFormat24h;
+        obj["clockStyle"] = clockStyle;
+
+        obj["lockPasswordHash"] = lockPasswordHash;
+        obj["lockDisplayName"] = lockDisplayName;
+        obj["lockWallpaper"] = wallpaperName(lockWallpaper);
+        obj["lockCustomWallpaperPath"] = lockCustomWallpaperPath;
+        obj["lockClockStyle"] = lockClockStyle;
+
         QJsonArray arr;
         for (const QString& p : pinnedApps) arr.append(p);
         obj["pinnedApps"] = arr;
@@ -257,7 +297,9 @@ struct DesktopCustomization {
         c.topBarGlassType = glassTypeFromName(obj["topBarGlassType"].toString("regular"));
         c.topBarOpacity = qBound(15, obj["topBarOpacity"].toInt(44), 95);
         c.windowRadius = qBound(0, obj["windowRadius"].toInt(16), 26);
-        if (obj.contains("windowBlur")) c.windowBlur = qBound(0.0, obj["windowBlur"].toDouble(2.8), 10.0);
+        if (obj.contains("windowBlur")) c.windowBlur = qBound(0.0, obj["windowBlur"].toDouble(2.8), 16.0);
+        if (obj.contains("gaussianBlur")) c.gaussianBlur = qBound(0.0, obj["gaussianBlur"].toDouble(3.2), 20.0);
+        if (obj.contains("frostBlur")) c.frostBlur = qBound(0.0, obj["frostBlur"].toDouble(8.5), 24.0);
         c.windowOpacity = qBound(20, obj["windowOpacity"].toInt(54), 95);
         c.windowButtonSide = (obj["windowButtonSide"].toString() == "right") ? WindowButtonSide::Right : WindowButtonSide::Left;
         QString bstyle = obj["windowButtonStyle"].toString("traffic");
@@ -265,6 +307,24 @@ struct DesktopCustomization {
             : (bstyle == "minimal" ? WindowButtonStyle::Minimal : WindowButtonStyle::Traffic);
         c.uiScale = qBound(85, obj["uiScale"].toInt(100), 125);
         c.showGlassPill = obj["showGlassPill"].toBool(false);
+
+        if (obj.contains("desktopGridSnap")) c.desktopGridSnap = obj["desktopGridSnap"].toBool(true);
+        if (obj.contains("desktopGridCell")) c.desktopGridCell = qBound(84, obj["desktopGridCell"].toInt(104), 140);
+
+        if (obj.contains("showClock")) c.showClock = obj["showClock"].toBool(true);
+        if (obj.contains("clockPlacement")) c.clockPlacement = obj["clockPlacement"].toString("top-center");
+        if (obj.contains("clockPosX") && obj.contains("clockPosY")) {
+            c.clockPos = QPoint(obj["clockPosX"].toInt(-1), obj["clockPosY"].toInt(-1));
+        }
+        if (obj.contains("clockFormat24h")) c.clockFormat24h = obj["clockFormat24h"].toBool(true);
+        if (obj.contains("clockStyle")) c.clockStyle = obj["clockStyle"].toString("glass");
+
+        c.lockPasswordHash = obj["lockPasswordHash"].toString();
+        c.lockDisplayName = obj["lockDisplayName"].toString();
+        if (obj.contains("lockWallpaper")) c.lockWallpaper = wallpaperFromName(obj["lockWallpaper"].toString("tahoe"));
+        c.lockCustomWallpaperPath = obj["lockCustomWallpaperPath"].toString();
+        if (obj.contains("lockClockStyle")) c.lockClockStyle = obj["lockClockStyle"].toString("stencil");
+
         QJsonArray arr = obj["pinnedApps"].toArray();
         if (!arr.isEmpty()) {
             c.pinnedApps.clear();
@@ -289,7 +349,7 @@ struct AppMetaInfo {
 
 inline QList<AppMetaInfo> allAppsMeta() {
     return {
-        {AppId::Finder,      "finder",      "Thunar",              "Files",     840, 520, 560, 360},
+        {AppId::Finder,      "finder",      "Chapri Files",        "Files",     840, 520, 560, 360},
         {AppId::Launchpad,   "launchpad",   "Applications",        "Launcher",  600, 400, 400, 300},
         {AppId::LiquidGlass, "liquidglass", "Liquid Glass Studio", "Shaders",   780, 490, 540, 360},
         {AppId::Safari,      "safari",      "Firefox",             "Browser",   860, 540, 520, 360},
@@ -301,7 +361,8 @@ inline QList<AppMetaInfo> allAppsMeta() {
         {AppId::Terminal,    "terminal",    "Terminal",            "System",    660, 420, 420, 260},
         {AppId::Calculator,  "calculator",  "Calculator",          "Utilities", 280, 410, 260, 380},
         {AppId::Preview,     "preview",     "Ristretto",           "Images",    740, 480, 480, 340},
-        {AppId::Settings,    "settings",    "Linux Settings",      "System",    780, 520, 560, 400},
+        {AppId::Settings,    "settings",    "Linux Settings",      "System",    800, 540, 560, 400},
+        {AppId::Installer,   "installer",   "Install Chapri OS",   "System",    780, 560, 620, 440},
         {AppId::Trash,       "trash",       "Trash",               "Trash",     760, 480, 520, 340},
     };
 }

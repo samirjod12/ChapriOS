@@ -13,7 +13,7 @@ public:
     static QIcon appIcon(const QString& id, int size = 32);
 
     static QPixmap filePixmap(const QString& kind, int size, const QString& badgeText = QString(), double dpr = 1.0);
-    static QPixmap appleLogoPixmap(int size, const QColor& color, double dpr = 1.0);
+    static QPixmap chapriLogoPixmap(int size, const QColor& tint = QColor(), double dpr = 1.0);
 
     static QString fileKindForPath(const QString& path);
     static QString badgeForPath(const QString& path);

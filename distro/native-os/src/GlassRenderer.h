@@ -24,6 +24,12 @@ public:
         const QString& timeText,
         const GlassParams& params
     );
+
+    static QImage renderStencilClock(
+        const QImage& scene,
+        const QRect& clockRect,
+        const QString& timeText
+    );
 };
 
 } // namespace chapri
