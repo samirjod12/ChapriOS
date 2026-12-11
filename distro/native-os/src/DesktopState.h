@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
+#include <QtGlobal>
 
 #include <cmath>
 #include <functional>

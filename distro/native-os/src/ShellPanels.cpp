@@ -25,11 +25,13 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPen>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSlider>
+#include <QTime>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -796,7 +798,7 @@ bool DesktopSurface::eventFilter(QObject* watched, QEvent* event) {
 
 void DesktopSurface::mousePressEvent(QMouseEvent* event) {
     setFocus();
-    const QPoint pt = event->pos();
+    const QPoint pt = event->position().toPoint();
 
     if (event->button() == Qt::LeftButton) {
         // 1. Check Dock click
@@ -855,7 +857,7 @@ void DesktopSurface::mousePressEvent(QMouseEvent* event) {
 }
 
 void DesktopSurface::mouseMoveEvent(QMouseEvent* event) {
-    const QPoint pt = event->pos();
+    const QPoint pt = event->position().toPoint();
 
     // Update dock hover magnification
     QRect dRect = dockOuterRect().adjusted(-16, -24, 16, 12);
@@ -951,7 +953,7 @@ void DesktopSurface::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void DesktopSurface::mouseDoubleClickEvent(QMouseEvent* event) {
-    int idx = hitTestDesktopIcon(event->pos());
+    int idx = hitTestDesktopIcon(event->position().toPoint());
     if (idx < 0) return;
     const auto& item = items_[idx];
     if (!item.appLaunch.isEmpty()) {
@@ -1273,11 +1275,11 @@ void DesktopSurface::launchApp(const QString& appKey, const QString& arg) {
     if (content) gw->setContentWidget(content);
 
     QRect safe = safeWindowArea();
-    int w = qMin(meta.defaultW, safe.width() - 20);
-    int h = qMin(meta.defaultH, safe.height() - 20);
+    int w = qMin(meta.defaultW, qMax(meta.minW, safe.width() - 20));
+    int h = qMin(meta.defaultH, qMax(meta.minH, safe.height() - 20));
     int cascade = (windows_.size() % 6) * 24;
-    int x = qBound(safe.left(), safe.left() + (safe.width() - w) / 2 + cascade - 40, safe.right() - w);
-    int y = qBound(safe.top(), safe.top() + (safe.height() - h) / 2 + cascade - 20, safe.bottom() - h);
+    int x = qBound(safe.left(), safe.left() + (safe.width() - w) / 2 + cascade - 40, qMax(safe.left(), safe.right() - w));
+    int y = qBound(safe.top(), safe.top() + (safe.height() - h) / 2 + cascade - 20, qMax(safe.top(), safe.bottom() - h));
     gw->setGeometry(x, y, w, h);
     gw->updateDesktopBounds(safe);
 
@@ -1398,7 +1400,7 @@ void DesktopSurface::toggleLaunchpad() {
     grid->setHorizontalSpacing(38);
     grid->setVerticalSpacing(26);
 
-    auto populate = [=](const QString& q) {
+    auto populate = [this, grid, gridHost](const QString& q) {
         while (auto* item = grid->takeAt(0)) {
             if (item->widget()) item->widget()->deleteLater();
             delete item;
@@ -1476,7 +1478,7 @@ void DesktopSurface::toggleSpotlight() {
     lay->addWidget(box, 0, Qt::AlignHCenter | Qt::AlignTop);
     lay->addStretch();
 
-    auto updateSearch = [=](const QString& text) {
+    auto updateSearch = [resList](const QString& text) {
         resList->clear();
         QString q = text.trimmed().toLower();
         for (const auto& m : allAppsMeta()) {

@@ -43,7 +43,7 @@ QPixmap renderSvgString(const QString& cacheKey, const QByteArray& svgData, int 
 
 QByteArray appSvgMarkup(const QString& id) {
     if (id == "finder") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-finder-left" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38BDF8"/>
@@ -61,10 +61,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="66" y="34" width="4.5" height="10" rx="2.2" fill="#0F172A"/>
   <path d="M27,65 C37,77 63,77 73,65" fill="none" stroke="#0F172A" stroke-width="4.2" stroke-linecap="round"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "launchpad") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-lp-bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#3F3F46"/>
@@ -82,17 +82,17 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="42" y="64" width="16" height="16" rx="4.2" fill="#2DD4BF"/>
   <rect x="64" y="64" width="16" height="16" rx="4.2" fill="#818CF8"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "safari") {
         QByteArray ticks;
         for (int i = 0; i < 16; ++i) {
             const char* y2 = (i % 2 == 0) ? "21.5" : "19.5";
             const char* sw = (i % 2 == 0) ? "1.8" : "1.1";
-            ticks += QString(R"(<line x1="50" y1="16.5" x2="50" y2="%1" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="%2" stroke-linecap="round" transform="rotate(%3 50 50)"/>)")
+            ticks += QString(R"SVG(<line x1="50" y1="16.5" x2="50" y2="%1" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="%2" stroke-linecap="round" transform="rotate(%3 50 50)"/>)SVG")
                 .arg(y2).arg(sw).arg(i * 22.5).toUtf8();
         }
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <radialGradient id="ico-saf-dial" cx="50%" cy="35%" r="60%">
       <stop offset="0%" stop-color="#38BDF8"/>
@@ -103,17 +103,17 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="6" y="6" width="88" height="88" rx="21" fill="#FFFFFF"/>
   <circle cx="50" cy="50" r="37" fill="url(#ico-saf-dial)"/>
   <circle cx="50" cy="50" r="33" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1"/>
-  )" + ticks + R"(
+  )SVG" + ticks + R"SVG(
   <g transform="rotate(42 50 50)">
     <polygon points="50,20 56,50 44,50" fill="#EF4444"/>
     <polygon points="50,80 56,50 44,50" fill="#F8FAFC"/>
     <circle cx="50" cy="50" r="3" fill="#CBD5E1"/>
   </g>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#000000" stroke-opacity="0.08" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "messages") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-msg-bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#65F27C"/>
@@ -123,10 +123,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="6" y="6" width="88" height="88" rx="21" fill="url(#ico-msg-bg)"/>
   <path d="M50,24 C32.3,24 18,35.6 18,50 C18,58.2 22.7,65.5 30,70.2 L26,80 L38.2,74.2 C41.9,75.3 45.9,76 50,76 C67.7,76 82,64.4 82,50 C82,35.6 67.7,24 50,24 Z" fill="#FFFFFF"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "mail") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-mail-bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38BDF8"/>
@@ -138,10 +138,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <path d="M19,31 L50,54 L81,31" fill="none" stroke="#0284C7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M20,70 L39,52 M80,70 L61,52" stroke="#BAE6FD" stroke-width="2.5" stroke-linecap="round"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "notes") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-notes-top" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#FACC15"/>
@@ -156,10 +156,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <line x1="16" y1="72" x2="84" y2="72" stroke="#CBD5E1" stroke-width="2.5" stroke-linecap="round"/>
   <line x1="16" y1="83" x2="62" y2="83" stroke="#CBD5E1" stroke-width="2.5" stroke-linecap="round"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "photos") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect x="6" y="6" width="88" height="88" rx="21" fill="#FFFFFF"/>
   <rect x="43" y="17" width="14" height="26" rx="7" fill="#F97316" fill-opacity="0.92" transform="rotate(0 50 50)"/>
   <rect x="43" y="17" width="14" height="26" rx="7" fill="#FACC15" fill-opacity="0.92" transform="rotate(45 50 50)"/>
@@ -170,10 +170,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="43" y="17" width="14" height="26" rx="7" fill="#8B5CF6" fill-opacity="0.92" transform="rotate(270 50 50)"/>
   <rect x="43" y="17" width="14" height="26" rx="7" fill="#EF4444" fill-opacity="0.92" transform="rotate(315 50 50)"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#000000" stroke-opacity="0.08" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "music") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-mus-bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#FB7185"/>
@@ -186,10 +186,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <ellipse cx="34.5" cy="67" rx="8.5" ry="6.5" transform="rotate(-18 34.5 67)" fill="#FFFFFF"/>
   <ellipse cx="64.5" cy="60" rx="8.5" ry="6.5" transform="rotate(-18 64.5 60)" fill="#FFFFFF"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "terminal") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-term-rim" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#E4E4E7"/>
@@ -204,29 +204,29 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="11" y="11" width="78" height="78" rx="16.5" fill="url(#ico-term-scr)"/>
   <path d="M25,35 L39,46 L25,57" fill="none" stroke="#F4F4F5" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
   <rect x="44" y="54" width="22" height="5" rx="2" fill="#F4F4F5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "calculator") {
         QByteArray dots;
         for (int r = 0; r < 3; ++r) {
             for (int c = 0; c < 4; ++c) {
                 const char* col = (c == 3) ? "#FF9F0A" : (r == 0 && c < 3 ? "#636366" : "#3A3A3C");
-                dots += QString(R"(<circle cx="%1" cy="%2" r="6.4" fill="%3"/>)")
+                dots += QString(R"SVG(<circle cx="%1" cy="%2" r="6.4" fill="%3"/>)SVG")
                     .arg(25.0 + c * 16.6, 0, 'f', 1)
                     .arg(47.0 + r * 16.5, 0, 'f', 1)
                     .arg(col).toUtf8();
             }
         }
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <rect x="6" y="6" width="88" height="88" rx="21" fill="#1C1C1E"/>
   <rect x="18" y="16" width="64" height="17" rx="5" fill="#2C2C2E"/>
   <text x="76" y="29" text-anchor="end" fill="#FFFFFF" font-size="13" font-weight="600" font-family="sans-serif">42</text>
-  )" + dots + R"(
+  )SVG" + dots + R"SVG(
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "preview") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-prv-bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#60A5FA"/>
@@ -240,10 +240,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <circle cx="67" cy="64" r="14" fill="#E0F2FE" fill-opacity="0.78" stroke="#F8FAFC" stroke-width="3.5"/>
   <line x1="77" y1="74" x2="86" y2="83" stroke="#E2E8F0" stroke-width="5.5" stroke-linecap="round"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "liquidglass") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-lg-bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#123026"/>
@@ -263,10 +263,10 @@ QByteArray appSvgMarkup(const QString& id) {
   <rect x="15" y="32" width="70" height="36" rx="18" fill="url(#ico-lg-lens)" stroke="#FFFFFF" stroke-width="2.4"/>
   <rect x="16.5" y="33.5" width="67" height="33" rx="16.5" fill="none" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1"/>
   <ellipse cx="38" cy="41" rx="16" ry="3.5" fill="#FFFFFF" fill-opacity="0.7"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "settings") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-set-bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#D4D4D8"/>
@@ -279,15 +279,15 @@ QByteArray appSvgMarkup(const QString& id) {
   <circle cx="50" cy="50" r="12" fill="#52525B"/>
   <circle cx="50" cy="50" r="5" fill="#18181B"/>
   <rect x="6.75" y="6.75" width="86.5" height="86.5" rx="20.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.5"/>
-</svg>)";
+</svg>)SVG";
     }
     if (id == "trash" || id == "trash-full") {
         const bool full = (id == "trash-full");
-        QByteArray paper = full ? QByteArray(R"(
+        QByteArray paper = full ? QByteArray(R"SVG(
   <polygon points="34,26 42,14 53,22 46,28" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
   <polygon points="48,26 59,12 68,23 58,28" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
-)") : QByteArray();
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+)SVG") : QByteArray();
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-tr-body" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.88"/>
@@ -296,13 +296,13 @@ QByteArray appSvgMarkup(const QString& id) {
     </linearGradient>
   </defs>
   <path d="M24,25 L30,84 C30.5,88 33.5,90 38,90 H62 C66.5,90 69.5,88 70,84 L76,25 Z" fill="url(#ico-tr-body)"/>
-  )" + paper + R"(
+  )SVG" + paper + R"SVG(
   <ellipse cx="50" cy="25" rx="26" ry="5.5" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1.5"/>
   <ellipse cx="50" cy="25" rx="21" ry="3.4" fill="#475569" fill-opacity="0.35"/>
   <line x1="38" y1="36" x2="40" y2="80" stroke="#94A3B8" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
   <line x1="50" y1="36" x2="50" y2="80" stroke="#94A3B8" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
   <line x1="62" y1="36" x2="60" y2="80" stroke="#94A3B8" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
-</svg>)";
+</svg>)SVG";
     }
     return appSvgMarkup("finder");
 }
@@ -311,21 +311,21 @@ QByteArray fileSvgMarkup(const QString& kind, const QString& badgeText) {
     if (kind.startsWith("folder")) {
         QByteArray emblem;
         if (kind == "folder-documents") {
-            emblem = R"(<path d="M42,45 H54 L59,50 V69 H42 Z" fill="#0369A1" fill-opacity="0.35"/>)";
+            emblem = R"SVG(<path d="M42,45 H54 L59,50 V69 H42 Z" fill="#0369A1" fill-opacity="0.35"/>)SVG";
         } else if (kind == "folder-downloads") {
-            emblem = R"(<path d="M50,45 V63 M43,56 L50,64 L57,56" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>)";
+            emblem = R"SVG(<path d="M50,45 V63 M43,56 L50,64 L57,56" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>)SVG";
         } else if (kind == "folder-pictures") {
-            emblem = R"(<g fill="#0369A1" fill-opacity="0.38"><circle cx="44" cy="51" r="3"/><polygon points="39,66 47,55 52,61 57,56 62,66"/></g>)";
+            emblem = R"SVG(<g fill="#0369A1" fill-opacity="0.38"><circle cx="44" cy="51" r="3"/><polygon points="39,66 47,55 52,61 57,56 62,66"/></g>)SVG";
         } else if (kind == "folder-music") {
-            emblem = R"(<path d="M46,64 V48 L59,45 V61" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>)";
+            emblem = R"SVG(<path d="M46,64 V48 L59,45 V61" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>)SVG";
         } else if (kind == "folder-projects") {
-            emblem = R"(<path d="M42,51 L36,57 L42,63 M58,51 L64,57 L58,63 M52,49 L48,65" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>)";
+            emblem = R"SVG(<path d="M42,51 L36,57 L42,63 M58,51 L64,57 L58,63 M52,49 L48,65" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>)SVG";
         } else if (kind == "folder-desktop") {
-            emblem = R"(<rect x="38" y="47" width="24" height="17" rx="2.5" fill="none" stroke="#0369A1" stroke-opacity="0.42" stroke-width="2.8"/>)";
+            emblem = R"SVG(<rect x="38" y="47" width="24" height="17" rx="2.5" fill="none" stroke="#0369A1" stroke-opacity="0.42" stroke-width="2.8"/>)SVG";
         } else if (kind == "folder-applications") {
-            emblem = R"(<path d="M50,45 L39,66 M50,45 L61,66 M42,60 H58" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>)";
+            emblem = R"SVG(<path d="M50,45 L39,66 M50,45 L61,66 M42,60 H58" fill="none" stroke="#0369A1" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>)SVG";
         }
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-fld-back" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#38BDF8"/>
@@ -339,11 +339,11 @@ QByteArray fileSvgMarkup(const QString& kind, const QString& badgeText) {
   <path d="M8,24 C8,19.5 11.5,16 16,16 H35 C38,16 40.2,17.4 42,19.6 L45.5,24 H84 C88.5,24 92,27.5 92,32 V36 H8 V24 Z" fill="url(#ico-fld-back)"/>
   <rect x="8" y="29" width="84" height="56" rx="8" fill="url(#ico-fld-front)"/>
   <line x1="10" y1="30.5" x2="90" y2="30.5" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.5"/>
-  )" + emblem + R"(
-</svg>)";
+  )SVG" + emblem + R"SVG(
+</svg>)SVG";
     }
     if (kind == "disk") {
-        return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+        return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
     <linearGradient id="ico-hd-top" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#F4F4F5"/>
@@ -369,7 +369,7 @@ QByteArray fileSvgMarkup(const QString& kind, const QString& badgeText) {
   <rect x="21" y="77.2" width="44" height="3.2" rx="1.6" fill="#09090B"/>
   <circle cx="75.5" cy="78.8" r="2.2" fill="#34D399"/>
   <circle cx="75.5" cy="78.8" r="3.8" fill="#34D399" fill-opacity="0.3"/>
-</svg>)";
+</svg>)SVG";
     }
 
     QString label = badgeText;
@@ -393,25 +393,25 @@ QByteArray fileSvgMarkup(const QString& kind, const QString& badgeText) {
     else if (kind == "image") color = "#10B981";
 
     QByteArray inner = (kind == "image")
-        ? QByteArray(R"(
+        ? QByteArray(R"SVG(
   <rect x="24" y="34" width="48" height="36" rx="4" fill="#D1FAE5"/>
   <circle cx="36" cy="45" r="4.5" fill="#FBBF24"/>
   <polygon points="26,68 41,47 51,60 58,52 70,68" fill="#10B981"/>
-)")
-        : QString(R"(
+)SVG")
+        : QString(R"SVG(
   <line x1="25" y1="38" x2="68" y2="38" stroke="#CBD5E1" stroke-width="3" stroke-linecap="round"/>
   <line x1="25" y1="48" x2="70" y2="48" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"/>
   <line x1="25" y1="58" x2="58" y2="58" stroke="#E2E8F0" stroke-width="3" stroke-linecap="round"/>
   <rect x="24" y="68" width="48" height="15" rx="3.5" fill="%1"/>
   <text x="48" y="79" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700" font-family="sans-serif">%2</text>
-)").arg(color, label.left(5).toHtmlEscaped()).toUtf8();
+)SVG").arg(color, label.left(5).toHtmlEscaped()).toUtf8();
 
-    return R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    return R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <path d="M22,10 H62 L80,28 V86 C80,89.3 77.3,92 74,92 H22 C18.7,92 16,89.3 16,86 V16 C16,12.7 18.7,10 22,10 Z" fill="#FFFFFF"/>
   <path d="M62,10 V28 H80 Z" fill="#E2E8F0"/>
   <path d="M22,10 H62 L80,28 V86 C80,89.3 77.3,92 74,92 H22 C18.7,92 16,89.3 16,86 V16 C16,12.7 18.7,10 22,10 Z" fill="none" stroke="#CBD5E1" stroke-width="1.5"/>
-  )" + inner + R"(
-</svg>)";
+  )SVG" + inner + R"SVG(
+</svg>)SVG";
 }
 
 } // namespace
@@ -429,11 +429,12 @@ QPixmap Icons::filePixmap(const QString& kind, int size, const QString& badgeTex
 }
 
 QPixmap Icons::appleLogoPixmap(int size, const QColor& color, double dpr) {
-    const QString hex = color.name(QColor::HexArgb);
+    const QString hex = color.name(QColor::HexRgb);
+    const QString op = QString::number(color.alphaF(), 'f', 2);
     QByteArray svg = QString(
-        R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 186"><path fill="%1" d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.04-7.9-9.19-17.07-12.44-27.51-3.25-10.44-4.88-20.51-4.88-30.2 0-11.22 2.42-20.69 7.26-28.4 4.84-7.71 11.22-13.71 19.12-17.99 7.9-4.29 16.32-6.51 25.25-6.67 4.46 0 10.22 1.38 17.28 4.13 7.06 2.75 11.59 4.15 13.59 4.2 1.56 0 6.54-1.64 14.94-4.91 8.4-3.28 15.49-4.63 21.26-4.07 15.72 1.27 27.54 7.46 35.46 18.58-14.07 8.53-21.02 20.47-20.84 35.81.18 11.96 4.53 21.92 13.06 29.87 3.91 3.74 8.53 6.59 13.86 8.55-1.1 3.29-2.29 6.37-3.57 9.24zM119.22 31.08c0-9.36 3.41-18.08 10.24-26.15 8.21-9.6 18.17-15.16 28.99-15.92.19 1.3.28 2.46.28 3.49 0 9.13-3.66 18.23-10.98 27.32-7.32 9.09-16.81 14.32-28.49 15.69-.03-1.56-.04-3.04-.04-4.43z" transform="translate(0, 13)"/></svg>)"
-    ).arg(hex).toUtf8();
-    return renderSvgString("apple:" + hex, svg, size, dpr);
+        R"SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 186"><path fill="%1" fill-opacity="%2" d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.04-7.9-9.19-17.07-12.44-27.51-3.25-10.44-4.88-20.51-4.88-30.2 0-11.22 2.42-20.69 7.26-28.4 4.84-7.71 11.22-13.71 19.12-17.99 7.9-4.29 16.32-6.51 25.25-6.67 4.46 0 10.22 1.38 17.28 4.13 7.06 2.75 11.59 4.15 13.59 4.2 1.56 0 6.54-1.64 14.94-4.91 8.4-3.28 15.49-4.63 21.26-4.07 15.72 1.27 27.54 7.46 35.46 18.58-14.07 8.53-21.02 20.47-20.84 35.81.18 11.96 4.53 21.92 13.06 29.87 3.91 3.74 8.53 6.59 13.86 8.55-1.1 3.29-2.29 6.37-3.57 9.24zM119.22 31.08c0-9.36 3.41-18.08 10.24-26.15 8.21-9.6 18.17-15.16 28.99-15.92.19 1.3.28 2.46.28 3.49 0 9.13-3.66 18.23-10.98 27.32-7.32 9.09-16.81 14.32-28.49 15.69-.03-1.56-.04-3.04-.04-4.43z" transform="translate(0, 13)"/></svg>)SVG"
+    ).arg(hex, op).toUtf8();
+    return renderSvgString("apple:" + hex + ":" + op, svg, size, dpr);
 }
 
 QString Icons::fileKindForPath(const QString& path) {

@@ -22,11 +22,13 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPair>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSplitter>
+#include <QTextCursor>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -715,23 +717,25 @@ protected:
 
     void mousePressEvent(QMouseEvent* e) override {
         QRect pillRect(pillPos_.x(), pillPos_.y(), 280, 92);
-        if (pillRect.contains(e->pos())) {
+        const QPoint ep = e->position().toPoint();
+        if (pillRect.contains(ep)) {
             dragging_ = true;
-            dragOffset_ = e->pos() - pillPos_;
+            dragOffset_ = ep - pillPos_;
             setCursor(Qt::ClosedHandCursor);
         }
     }
 
     void mouseMoveEvent(QMouseEvent* e) override {
+        const QPoint ep = e->position().toPoint();
         if (dragging_) {
-            QPoint np = e->pos() - dragOffset_;
+            QPoint np = ep - dragOffset_;
             np.setX(qBound(8, np.x(), qMax(8, width() - 288)));
             np.setY(qBound(8, np.y(), qMax(8, height() - 100)));
             pillPos_ = np;
             invalidateGlass();
         } else {
             QRect pillRect(pillPos_.x(), pillPos_.y(), 280, 92);
-            setCursor(pillRect.contains(e->pos()) ? Qt::OpenHandCursor : Qt::ArrowCursor);
+            setCursor(pillRect.contains(ep) ? Qt::OpenHandCursor : Qt::ArrowCursor);
         }
     }
 
@@ -1766,7 +1770,7 @@ SettingsApp::SettingsApp(
         }
         l->addLayout(dgRow);
 
-        auto addSlider = [&](const QString& label, int min, int max, int val, const QString& unit, auto setter) {
+        auto addSlider = [&](const QString& label, int min, int max, int val, const QString& unit, const std::function<void(int)>& setter) {
             auto* row = new QHBoxLayout();
             auto* lb = new QLabel(label, p);
             auto* vl = new QLabel(QString::number(val) + unit, p);
@@ -2056,11 +2060,13 @@ bool SettingsApp::eventFilter(QObject* watched, QEvent* event) {
     if (watched == inputPad_) {
         if (event->type() == QEvent::MouseMove) {
             auto* me = static_cast<QMouseEvent*>(event);
-            mouseReadout_->setText(QString("Mouse X=%1 Y=%2").arg(me->pos().x()).arg(me->pos().y()));
+            const QPoint mp = me->position().toPoint();
+            mouseReadout_->setText(QString("Mouse X=%1 Y=%2").arg(mp.x()).arg(mp.y()));
         } else if (event->type() == QEvent::MouseButtonPress) {
             auto* me = static_cast<QMouseEvent*>(event);
+            const QPoint mp = me->position().toPoint();
             mouseReadout_->setText(QString("Mouse Click button=%1 at (%2,%3)")
-                .arg(static_cast<int>(me->button())).arg(me->pos().x()).arg(me->pos().y()));
+                .arg(static_cast<int>(me->button())).arg(mp.x()).arg(mp.y()));
         } else if (event->type() == QEvent::KeyPress) {
             auto* ke = static_cast<QKeyEvent*>(event);
             keyReadout_->setText(QString("Key pressed: %1 (code 0x%2)")

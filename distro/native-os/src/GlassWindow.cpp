@@ -6,6 +6,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPen>
 #include <QVBoxLayout>
 
 namespace chapri {
@@ -162,7 +163,7 @@ void GlassWindow::refreshGlass() {
         auto* tbLayout = qobject_cast<QHBoxLayout*>(titleBar_->layout());
         if (tbLayout) {
             while (tbLayout->count() > 0) tbLayout->takeAt(0);
-            auto* spacer = titleBar_->findChild<QWidget*>();
+            QWidget* spacer = nullptr;
             // Rebuild exact order without deleting widgets
             for (QObject* ch : titleBar_->children()) {
                 if (auto* w = qobject_cast<QWidget*>(ch)) {
@@ -295,7 +296,7 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
         if (event->type() == QEvent::MouseButtonPress) {
             auto* me = static_cast<QMouseEvent*>(event);
             if (me->button() == Qt::LeftButton) {
-                QPoint winPos = me->pos() + titleBar_->pos();
+                QPoint winPos = me->position().toPoint() + titleBar_->pos();
                 int edge = detectEdge(winPos);
                 if (edge != EdgeNone) {
                     resizeEdges_ = edge;
@@ -314,7 +315,7 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
             if (dragging_) {
                 QPoint np = me->globalPosition().toPoint() - dragOffset_;
                 int minTop = safeArea_.isValid() ? safeArea_.top() : 28;
-                int maxTop = safeArea_.isValid() ? safeArea_.bottom() - 36 : 900;
+                int maxTop = qMax(minTop, safeArea_.isValid() ? safeArea_.bottom() - 36 : 900);
                 np.setY(qBound(minTop, np.y(), maxTop));
                 move(np);
                 rebuildGlassCache();
@@ -334,7 +335,8 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
                 }
                 if (resizeEdges_ & EdgeTop) {
                     int minTop = safeArea_.isValid() ? safeArea_.top() : 28;
-                    int newY = qBound(minTop, g.top() + delta.y(), g.bottom() - minH_ + 1);
+                    int maxY = qMax(minTop, g.bottom() - minH_ + 1);
+                    int newY = qBound(minTop, g.top() + delta.y(), maxY);
                     g.setTop(newY);
                 }
                 if (resizeEdges_ & EdgeBottom) {
@@ -346,7 +348,7 @@ bool GlassWindow::eventFilter(QObject* watched, QEvent* event) {
                 update();
                 return true;
             }
-            updateCursorForPos(me->pos() + titleBar_->pos());
+            updateCursorForPos(me->position().toPoint() + titleBar_->pos());
         } else if (event->type() == QEvent::MouseButtonRelease) {
             dragging_ = false;
             resizeEdges_ = EdgeNone;
@@ -405,7 +407,7 @@ void GlassWindow::mousePressEvent(QMouseEvent* event) {
     raise();
     emit focusRequested(this);
     if (event->button() == Qt::LeftButton) {
-        int edge = detectEdge(event->pos());
+        int edge = detectEdge(event->position().toPoint());
         if (edge != EdgeNone) {
             resizeEdges_ = edge;
             resizeStartGlobal_ = event->globalPosition().toPoint();
@@ -429,7 +431,8 @@ void GlassWindow::mouseMoveEvent(QMouseEvent* event) {
         }
         if (resizeEdges_ & EdgeTop) {
             int minTop = safeArea_.isValid() ? safeArea_.top() : 28;
-            g.setTop(qBound(minTop, g.top() + delta.y(), g.bottom() - minH_ + 1));
+            int maxY = qMax(minTop, g.bottom() - minH_ + 1);
+            g.setTop(qBound(minTop, g.top() + delta.y(), maxY));
         }
         if (resizeEdges_ & EdgeBottom) {
             g.setHeight(qMax(minH_, resizeStartGeom_.height() + delta.y()));
@@ -440,7 +443,7 @@ void GlassWindow::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    updateCursorForPos(event->pos());
+    updateCursorForPos(event->position().toPoint());
     QWidget::mouseMoveEvent(event);
 }
 
@@ -451,7 +454,7 @@ void GlassWindow::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void GlassWindow::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->pos().y() <= 38) {
+    if (event->position().toPoint().y() <= 38) {
         toggleMaximize();
         event->accept();
         return;
