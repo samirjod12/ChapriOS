@@ -4,8 +4,10 @@
 #include "Icons.h"
 #include "X11Helper.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QColor>
 #include <QContextMenuEvent>
 #include <QDateTime>
 #include <QDialog>
@@ -13,9 +15,13 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileInfoList>
+#include <QFont>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QImage>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QListWidget>
@@ -26,6 +32,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QScreen>
@@ -142,22 +149,22 @@ TopBar::TopBar(
     connect(appleBtn_, &QPushButton::clicked, this, [this]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        m.addAction("About This Linux", this, [this]() { if (cb_.showAbout) cb_.showAbout(); });
+        connect(m.addAction("About This Linux"), &QAction::triggered, this, [this]() { if (cb_.showAbout) cb_.showAbout(); });
         m.addSeparator();
-        m.addAction("Customize Glass, Dock & Bar...", this, [this]() {
+        connect(m.addAction("Customize Glass, Dock & Bar..."), &QAction::triggered, this, [this]() {
             if (cb_.launchApp) cb_.launchApp("settings", "customize");
         });
-        m.addAction("Linux Settings...", this, [this]() {
+        connect(m.addAction("Linux Settings..."), &QAction::triggered, this, [this]() {
             if (cb_.launchApp) cb_.launchApp("settings", "");
         });
-        m.addAction("Liquid Glass Studio...", this, [this]() {
+        connect(m.addAction("Liquid Glass Studio..."), &QAction::triggered, this, [this]() {
             if (cb_.launchApp) cb_.launchApp("liquidglass", "");
         });
         m.addSeparator();
-        m.addAction("Restart Desktop & Top Bar", this, [this]() {
+        connect(m.addAction("Restart Desktop & Top Bar"), &QAction::triggered, this, [this]() {
             if (cb_.restartBarAndDesktop) cb_.restartBarAndDesktop();
         });
-        m.addAction("Lock Screen", this, [this]() {
+        connect(m.addAction("Lock Screen"), &QAction::triggered, this, [this]() {
             if (cb_.lockScreen) cb_.lockScreen();
         });
         m.exec(appleBtn_->mapToGlobal(QPoint(0, height())));
@@ -166,42 +173,42 @@ TopBar::TopBar(
     connect(fileBtn, &QPushButton::clicked, this, [this, fileBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        m.addAction("New Thunar Window", this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
-        m.addAction("Open Terminal", this, [this]() { if (cb_.launchApp) cb_.launchApp("terminal", ""); });
+        connect(m.addAction("New Thunar Window"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
+        connect(m.addAction("Open Terminal"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("terminal", ""); });
         m.exec(fileBtn->mapToGlobal(QPoint(0, height())));
     });
     connect(editBtn, &QPushButton::clicked, this, [this, editBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        m.addAction("Search Applications & Files...", this, [this]() { if (cb_.toggleSpotlight) cb_.toggleSpotlight(); });
-        m.addAction("Open Mousepad", this, [this]() { if (cb_.launchApp) cb_.launchApp("notes", ""); });
+        connect(m.addAction("Search Applications & Files..."), &QAction::triggered, this, [this]() { if (cb_.toggleSpotlight) cb_.toggleSpotlight(); });
+        connect(m.addAction("Open Mousepad"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("notes", ""); });
         m.exec(editBtn->mapToGlobal(QPoint(0, height())));
     });
     connect(goBtn, &QPushButton::clicked, this, [this, goBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        m.addAction("Thunar", this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
-        m.addAction("Applications", this, [this]() { if (cb_.toggleLaunchpad) cb_.toggleLaunchpad(); });
-        m.addAction("Firefox", this, [this]() { if (cb_.launchApp) cb_.launchApp("safari", ""); });
-        m.addAction("gThumb", this, [this]() { if (cb_.launchApp) cb_.launchApp("photos", ""); });
+        connect(m.addAction("Thunar"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("finder", ""); });
+        connect(m.addAction("Applications"), &QAction::triggered, this, [this]() { if (cb_.toggleLaunchpad) cb_.toggleLaunchpad(); });
+        connect(m.addAction("Firefox"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("safari", ""); });
+        connect(m.addAction("gThumb"), &QAction::triggered, this, [this]() { if (cb_.launchApp) cb_.launchApp("photos", ""); });
         m.exec(goBtn->mapToGlobal(QPoint(0, height())));
     });
     connect(winBtn, &QPushButton::clicked, this, [this, winBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        m.addAction(prefs_ && prefs_->darkMode ? "Switch to Light Mode" : "Switch to Dark Mode", this, [this]() {
+        connect(m.addAction(prefs_ && prefs_->darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"), &QAction::triggered, this, [this]() {
             if (!prefs_) return;
             prefs_->darkMode = !prefs_->darkMode;
             prefs_->save();
             if (cb_.applyCustomization) cb_.applyCustomization();
         });
-        m.addAction(prefs_ && prefs_->showGlassPill ? "Hide Regular Glass Pill" : "Show Regular Glass Pill", this, [this]() {
+        connect(m.addAction(prefs_ && prefs_->showGlassPill ? "Hide Regular Glass Pill" : "Show Regular Glass Pill"), &QAction::triggered, this, [this]() {
             if (!prefs_) return;
             prefs_->showGlassPill = !prefs_->showGlassPill;
             prefs_->save();
             if (cb_.applyCustomization) cb_.applyCustomization();
         });
-        m.addAction("Customize Window Blur & Buttons...", this, [this]() {
+        connect(m.addAction("Customize Window Blur & Buttons..."), &QAction::triggered, this, [this]() {
             if (cb_.launchApp) cb_.launchApp("settings", "customize");
         });
         m.exec(winBtn->mapToGlobal(QPoint(0, height())));
@@ -209,26 +216,26 @@ TopBar::TopBar(
     connect(sysBtn, &QPushButton::clicked, this, [this, sysBtn]() {
         QMenu m(this);
         m.setStyleSheet(menuCss(!prefs_ || prefs_->darkMode));
-        m.addAction("Customize Appearance & Dock...", this, [this]() {
+        connect(m.addAction("Customize Appearance & Dock..."), &QAction::triggered, this, [this]() {
             if (cb_.launchApp) cb_.launchApp("settings", "customize");
         });
-        m.addAction("Restart Bar & Desktop Shell", this, [this]() {
+        connect(m.addAction("Restart Bar & Desktop Shell"), &QAction::triggered, this, [this]() {
             if (cb_.restartBarAndDesktop) cb_.restartBarAndDesktop();
         });
         m.addSeparator();
-        m.addAction("Regular Glass Preset", this, [this]() {
+        connect(m.addAction("Regular Glass Preset"), &QAction::triggered, this, [this]() {
             if (!prefs_) return;
             prefs_->glass = GlassParams::regular();
             prefs_->save();
             if (cb_.applyCustomization) cb_.applyCustomization();
         });
-        m.addAction("Clear Glass Preset", this, [this]() {
+        connect(m.addAction("Clear Glass Preset"), &QAction::triggered, this, [this]() {
             if (!prefs_) return;
             prefs_->glass = GlassParams::clear();
             prefs_->save();
             if (cb_.applyCustomization) cb_.applyCustomization();
         });
-        m.addAction("Frosted Glass Preset", this, [this]() {
+        connect(m.addAction("Frosted Glass Preset"), &QAction::triggered, this, [this]() {
             if (!prefs_) return;
             prefs_->glass = GlassParams::frosted();
             prefs_->save();
@@ -577,7 +584,8 @@ void DesktopSurface::updateDockMagnification() {
     const int gap = 9;
     const int sepGap = 14;
     const int padX = 12;
-    int totalW = padX * 2 + dockSlots_.size() * baseSize + (dockSlots_.size() - 1) * gap + sepGap;
+    const int slotCount = static_cast<int>(dockSlots_.size());
+    int totalW = padX * 2 + slotCount * baseSize + (slotCount - 1) * gap + sepGap;
     int dockH = baseSize + 18;
     int startX = (width() - totalW) / 2;
     int dockY = height() - dockH - 10;
@@ -1018,38 +1026,38 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
 
     if (iconIdx >= 0) {
         const auto item = items_[iconIdx];
-        m.addAction("Open", this, [this, item]() {
+        connect(m.addAction("Open"), &QAction::triggered, this, [this, item]() {
             if (!item.appLaunch.isEmpty()) launchApp(item.appLaunch);
             else if (item.isDir) launchApp("finder", item.realPath);
             else openFile(item.realPath);
         });
         if (!item.realPath.isEmpty() && item.realPath != "/") {
-            m.addAction("Quick Look", this, [this, item]() { openQuickLook(item.realPath); });
+            connect(m.addAction("Quick Look"), &QAction::triggered, this, [this, item]() { openQuickLook(item.realPath); });
         }
         if (item.isDir) {
-            m.addAction("Open Terminal Here", this, [this, item]() { launchApp("terminal", item.realPath); });
+            connect(m.addAction("Open Terminal Here"), &QAction::triggered, this, [this, item]() { launchApp("terminal", item.realPath); });
         }
-        m.addAction("Get Info", this, [this, item]() {
+        connect(m.addAction("Get Info"), &QAction::triggered, this, [this, item]() {
             openGetInfo(item.realPath.isEmpty() ? item.label : item.realPath);
         });
 
         if (!item.isVirtual) {
             m.addSeparator();
-            m.addAction("Cut", this, [this]() {
+            connect(m.addAction("Cut"), &QAction::triggered, this, [this]() {
                 clipboardPaths_.clear();
                 for (const auto& it : items_) {
                     if (selectedIds_.contains(it.id) && !it.isVirtual) clipboardPaths_.append(it.realPath);
                 }
                 clipboardCut_ = true;
             });
-            m.addAction("Copy", this, [this]() {
+            connect(m.addAction("Copy"), &QAction::triggered, this, [this]() {
                 clipboardPaths_.clear();
                 for (const auto& it : items_) {
                     if (selectedIds_.contains(it.id) && !it.isVirtual) clipboardPaths_.append(it.realPath);
                 }
                 clipboardCut_ = false;
             });
-            m.addAction("Duplicate", this, [this, item]() {
+            connect(m.addAction("Duplicate"), &QAction::triggered, this, [this, item]() {
                 QFileInfo fi(item.realPath);
                 if (fi.isFile()) {
                     QString cp = fi.absolutePath() + "/" + fi.completeBaseName() + " copy" +
@@ -1058,7 +1066,7 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
                     reloadDesktopIcons();
                 }
             });
-            m.addAction("Rename", this, [this, item]() {
+            connect(m.addAction("Rename"), &QAction::triggered, this, [this, item]() {
                 QFileInfo fi(item.realPath);
                 bool ok = false;
                 QString nn = QInputDialog::getText(this, "Rename", "New name:", QLineEdit::Normal, fi.fileName(), &ok);
@@ -1075,7 +1083,7 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
             });
             QMenu* tags = m.addMenu("Tags");
             for (const QString& tk : {"red", "orange", "yellow", "green", "blue", "purple"}) {
-                tags->addAction("●  " + tk.left(1).toUpper() + tk.mid(1), this, [this, item, tk]() {
+                connect(tags->addAction("●  " + tk.left(1).toUpper() + tk.mid(1)), &QAction::triggered, this, [this, item, tk]() {
                     QStringList list = tagsStore_.value(item.realPath);
                     if (list.contains(tk)) list.removeAll(tk);
                     else list.append(tk);
@@ -1085,7 +1093,7 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
                 });
             }
             m.addSeparator();
-            m.addAction("Move to Trash", this, [this]() {
+            connect(m.addAction("Move to Trash"), &QAction::triggered, this, [this]() {
                 for (const auto& it : items_) {
                     if (selectedIds_.contains(it.id) && !it.isVirtual) {
                         TrashHelper::moveToTrash(it.realPath);
@@ -1096,29 +1104,29 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
             });
         }
     } else {
-        m.addAction("New Folder", this, &DesktopSurface::createNewFolderOnDesktop);
-        m.addAction("New Text Document", this, &DesktopSurface::createNewFileOnDesktop);
-        m.addAction("Open Terminal Here", this, [this]() { launchApp("terminal", QDir::homePath() + "/Desktop"); });
-        m.addAction("Open Thunar (Files)", this, [this]() { launchApp("finder", QDir::homePath() + "/Desktop"); });
+        connect(m.addAction("New Folder"), &QAction::triggered, this, &DesktopSurface::createNewFolderOnDesktop);
+        connect(m.addAction("New Text Document"), &QAction::triggered, this, &DesktopSurface::createNewFileOnDesktop);
+        connect(m.addAction("Open Terminal Here"), &QAction::triggered, this, [this]() { launchApp("terminal", QDir::homePath() + "/Desktop"); });
+        connect(m.addAction("Open Thunar (Files)"), &QAction::triggered, this, [this]() { launchApp("finder", QDir::homePath() + "/Desktop"); });
         if (!clipboardPaths_.isEmpty()) {
-            m.addAction("Paste", this, &DesktopSurface::pasteClipboardToDesktop);
+            connect(m.addAction("Paste"), &QAction::triggered, this, &DesktopSurface::pasteClipboardToDesktop);
         }
         m.addSeparator();
         QMenu* sortMenu = m.addMenu("Sort Desktop Icons");
-        sortMenu->addAction("By Name", this, [this]() { sortDesktopIcons("name"); });
-        sortMenu->addAction("By Type", this, [this]() { sortDesktopIcons("type"); });
-        sortMenu->addAction("By Date Modified", this, [this]() { sortDesktopIcons("modified"); });
-        sortMenu->addAction("Align to Clean Grid", this, [this]() { sortDesktopIcons("grid"); });
-        m.addAction("Refresh Desktop", this, &DesktopSurface::reloadDesktopIcons);
+        connect(sortMenu->addAction("By Name"), &QAction::triggered, this, [this]() { sortDesktopIcons("name"); });
+        connect(sortMenu->addAction("By Type"), &QAction::triggered, this, [this]() { sortDesktopIcons("type"); });
+        connect(sortMenu->addAction("By Date Modified"), &QAction::triggered, this, [this]() { sortDesktopIcons("modified"); });
+        connect(sortMenu->addAction("Align to Clean Grid"), &QAction::triggered, this, [this]() { sortDesktopIcons("grid"); });
+        connect(m.addAction("Refresh Desktop"), &QAction::triggered, this, &DesktopSurface::reloadDesktopIcons);
         m.addSeparator();
-        m.addAction("Change Wallpaper...", this, [this]() { launchApp("settings", "wallpaper"); });
-        m.addAction("Customize Glass, Dock & Bar...", this, [this]() { launchApp("settings", "customize"); });
-        m.addAction(prefs_->showGlassPill ? "Hide Regular Glass Pill" : "Show Regular Glass Pill", this, [this]() {
+        connect(m.addAction("Change Wallpaper..."), &QAction::triggered, this, [this]() { launchApp("settings", "wallpaper"); });
+        connect(m.addAction("Customize Glass, Dock & Bar..."), &QAction::triggered, this, [this]() { launchApp("settings", "customize"); });
+        connect(m.addAction(prefs_->showGlassPill ? "Hide Regular Glass Pill" : "Show Regular Glass Pill"), &QAction::triggered, this, [this]() {
             prefs_->showGlassPill = !prefs_->showGlassPill;
             prefs_->save();
             applyCustomization();
         });
-        m.addAction("Lock Screen", this, &DesktopSurface::activateLockScreen);
+        connect(m.addAction("Lock Screen"), &QAction::triggered, this, &DesktopSurface::activateLockScreen);
     }
     m.exec(globalPos);
 }

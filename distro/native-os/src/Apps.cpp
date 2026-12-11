@@ -2,8 +2,11 @@
 #include "GlassRenderer.h"
 #include "Icons.h"
 
+#include <QAbstractItemView>
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QColor>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -11,9 +14,12 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
+#include <QImage>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLocale>
@@ -23,6 +29,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPair>
+#include <QPixmap>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QScrollArea>
@@ -35,6 +42,7 @@
 #include <cerrno>
 #include <cmath>
 #include <csignal>
+#include <cstdlib>
 #include <fcntl.h>
 #include <pty.h>
 #include <sys/ioctl.h>
@@ -141,7 +149,7 @@ FilesApp::FilesApp(
         ).arg(dark ? "#E4E4E7" : "#27272A", dark ? "rgba(255,255,255,0.09)" : "rgba(0,0,0,0.06)"));
         btn->setIcon(QIcon(Icons::filePixmap(iconKind, 18)));
         btn->setIconSize(QSize(16, 16));
-        connect(btn, &QPushButton::clicked, this, onClick);
+        connect(btn, &QPushButton::clicked, this, [onClick]() { if (onClick) onClick(); });
         sbLay->addWidget(btn);
         return btn;
     };
@@ -566,14 +574,14 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
     QMenu menu(this);
     if (viewingTrash_) {
         if (!path.isEmpty()) {
-            menu.addAction("Put Back", this, [this, path]() {
+            connect(menu.addAction("Put Back"), &QAction::triggered, this, [this, path]() {
                 TrashHelper::restoreFromTrash(QFileInfo(path).fileName());
                 reloadListing();
                 if (onTrashChanged_) onTrashChanged_();
             });
             menu.addSeparator();
         }
-        menu.addAction("Empty Trash", this, [this]() {
+        connect(menu.addAction("Empty Trash"), &QAction::triggered, this, [this]() {
             TrashHelper::emptyTrash();
             reloadListing();
             if (onTrashChanged_) onTrashChanged_();
@@ -584,23 +592,23 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
 
     if (!path.isEmpty() && !path.startsWith("app://")) {
         QFileInfo fi(path);
-        menu.addAction("Open", this, [this, fi]() {
+        connect(menu.addAction("Open"), &QAction::triggered, this, [this, fi]() {
             if (fi.isDir()) navigateTo(fi.absoluteFilePath());
             else if (onOpenFile_) onOpenFile_(fi.absoluteFilePath());
         });
-        menu.addAction("Quick Look", this, [this, path]() {
+        connect(menu.addAction("Quick Look"), &QAction::triggered, this, [this, path]() {
             if (onQuickLook_) onQuickLook_(path);
         });
         if (fi.isDir()) {
-            menu.addAction("Open Terminal Here", this, [this, path]() {
+            connect(menu.addAction("Open Terminal Here"), &QAction::triggered, this, [this, path]() {
                 if (onOpenTerminalAt_) onOpenTerminalAt_(path);
             });
         }
-        menu.addAction("Get Info", this, [this, path]() {
+        connect(menu.addAction("Get Info"), &QAction::triggered, this, [this, path]() {
             if (onGetInfo_) onGetInfo_(path);
         });
         menu.addSeparator();
-        menu.addAction("Rename", this, [this, fi]() {
+        connect(menu.addAction("Rename"), &QAction::triggered, this, [this, fi]() {
             bool ok = false;
             QString nn = QInputDialog::getText(this, "Rename", "New name:", QLineEdit::Normal, fi.fileName(), &ok);
             if (ok && !nn.trimmed().isEmpty() && nn.trimmed() != fi.fileName()) {
@@ -609,7 +617,7 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
                 if (onTrashChanged_) onTrashChanged_();
             }
         });
-        menu.addAction("Duplicate", this, [this, fi]() {
+        connect(menu.addAction("Duplicate"), &QAction::triggered, this, [this, fi]() {
             if (fi.isFile()) {
                 QString copy = fi.absolutePath() + "/" + fi.completeBaseName() + " copy" +
                                (fi.suffix().isEmpty() ? "" : ("." + fi.suffix()));
@@ -620,7 +628,7 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
         });
         QMenu* tagsMenu = menu.addMenu("Tags");
         for (const QString& tk : {"red", "orange", "yellow", "green", "blue", "purple"}) {
-            tagsMenu->addAction(tk.left(1).toUpper() + tk.mid(1), this, [this, path, tk]() {
+            connect(tagsMenu->addAction(tk.left(1).toUpper() + tk.mid(1)), &QAction::triggered, this, [this, path, tk]() {
                 if (!tagsStore_) return;
                 QStringList list = tagsStore_->value(path);
                 if (list.contains(tk)) list.removeAll(tk);
@@ -630,13 +638,13 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
             });
         }
         menu.addSeparator();
-        menu.addAction("Move to Trash", this, [this, path]() {
+        connect(menu.addAction("Move to Trash"), &QAction::triggered, this, [this, path]() {
             TrashHelper::moveToTrash(path);
             reloadListing();
             if (onTrashChanged_) onTrashChanged_();
         });
     } else if (!viewingApps_ && !viewingRecents_) {
-        menu.addAction("New Folder", this, [this]() {
+        connect(menu.addAction("New Folder"), &QAction::triggered, this, [this]() {
             bool ok = false;
             QString name = QInputDialog::getText(this, "New Folder", "Folder name:", QLineEdit::Normal, "New Folder", &ok);
             if (ok && !name.trimmed().isEmpty()) {
@@ -644,7 +652,7 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
                 reloadListing();
             }
         });
-        menu.addAction("New Document", this, [this]() {
+        connect(menu.addAction("New Document"), &QAction::triggered, this, [this]() {
             bool ok = false;
             QString name = QInputDialog::getText(this, "New Document", "Filename:", QLineEdit::Normal, "Note.md", &ok);
             if (ok && !name.trimmed().isEmpty()) {
@@ -653,7 +661,7 @@ void FilesApp::showContextMenuForPath(const QString& path, const QPoint& globalP
                 reloadListing();
             }
         });
-        menu.addAction("Open Terminal Here", this, [this]() {
+        connect(menu.addAction("Open Terminal Here"), &QAction::triggered, this, [this]() {
             if (onOpenTerminalAt_) onOpenTerminalAt_(currentDir_);
         });
     }
@@ -943,7 +951,7 @@ void TerminalApp::startShell(const QString& startDir) {
         if (!startDir.isEmpty()) (void)::chdir(startDir.toUtf8().constData());
         else (void)::chdir(QDir::homePath().toUtf8().constData());
         ::setenv("TERM", "xterm-256color", 1);
-        ::execl("/bin/bash", "bash", "-l", nullptr);
+        ::execl("/bin/bash", "bash", "-l", static_cast<char*>(nullptr));
         _exit(127);
     }
     if (pid > 0 && master >= 0) {
@@ -952,7 +960,10 @@ void TerminalApp::startShell(const QString& startDir) {
         int flags = ::fcntl(masterFd_, F_GETFL, 0);
         if (flags >= 0) ::fcntl(masterFd_, F_SETFL, flags | O_NONBLOCK);
         notifier_ = new QSocketNotifier(masterFd_, QSocketNotifier::Read, this);
-        connect(notifier_, &QSocketNotifier::activated, this, &TerminalApp::onPtyReadable);
+        connect(notifier_,
+                qOverload<QSocketDescriptor, QSocketNotifier::Type>(&QSocketNotifier::activated),
+                this,
+                [this](QSocketDescriptor, QSocketNotifier::Type) { onPtyReadable(); });
     } else {
         output_->appendPlainText("Failed to open Linux PTY shell.");
     }
@@ -973,7 +984,7 @@ void TerminalApp::onPtyReadable() {
 void TerminalApp::sendInputLine() {
     if (masterFd_ < 0) return;
     QByteArray cmd = input_->text().toUtf8() + "\n";
-    (void)::write(masterFd_, cmd.constData(), cmd.size());
+    (void)::write(masterFd_, cmd.constData(), static_cast<size_t>(cmd.size()));
     input_->clear();
 }
 
@@ -1653,7 +1664,9 @@ SettingsApp::SettingsApp(
 
     // 1. Wi-Fi & Network
     {
-        auto [p, l] = makePage("Wi-Fi & Network", "Real Linux network interfaces and active IP configuration");
+        const auto page = makePage("Wi-Fi & Network", "Real Linux network interfaces and active IP configuration");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         l->addWidget(new QLabel("Active Interface: " + tel.wifiName, p));
         l->addWidget(new QLabel("Local IPv4: " + tel.localIp, p));
         l->addWidget(new QLabel("Hostname: " + tel.hostname, p));
@@ -1663,7 +1676,9 @@ SettingsApp::SettingsApp(
 
     // 2. Sound
     {
-        auto [p, l] = makePage("Sound", "PipeWire / ALSA Master Volume Control");
+        const auto page = makePage("Sound", "PipeWire / ALSA Master Volume Control");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         auto* volLbl = new QLabel("Master Volume: 75%", p);
         auto* volSl = new QSlider(Qt::Horizontal, p);
         volSl->setRange(0, 100);
@@ -1685,7 +1700,9 @@ SettingsApp::SettingsApp(
 
     // 3. Displays
     {
-        auto [p, l] = makePage("Displays", "X11 / RandR screen mode & brightness controls");
+        const auto page = makePage("Displays", "X11 / RandR screen mode & brightness controls");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         auto* resCombo = new QComboBox(p);
         resCombo->addItems({"Auto (xrandr --auto)", "1920x1080", "1600x900", "1440x900", "1280x720"});
         auto* applyRes = new QPushButton("Apply Resolution", p);
@@ -1712,7 +1729,9 @@ SettingsApp::SettingsApp(
 
     // 4. Wallpaper
     {
-        auto [p, l] = makePage("Wallpaper", "Choose procedural desktop shaders or a local image file");
+        const auto page = makePage("Wallpaper", "Choose procedural desktop shaders or a local image file");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         auto* grid = new QGridLayout();
         grid->setSpacing(12);
         const auto wps = WallpaperRenderer::presets();
@@ -1751,7 +1770,9 @@ SettingsApp::SettingsApp(
 
     // 5. Customize (Dock, Top Bar, Windows, Glass, Buttons)
     {
-        auto [p, l] = makePage("Customize", "Tune Dock, Top Bar, Rounded Windows, Blur, and Button Styles");
+        const auto page = makePage("Customize", "Tune Dock, Top Bar, Rounded Windows, Blur, and Button Styles");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
 
         // Dock glass type
         auto* dgLbl = new QLabel("Dock Glass Material:", p);
@@ -1832,7 +1853,9 @@ SettingsApp::SettingsApp(
 
     // 6. Appearance & Glass
     {
-        auto [p, l] = makePage("Appearance & Glass", "Dark / Light mode & global Liquid Glass optical presets");
+        const auto page = makePage("Appearance & Glass", "Dark / Light mode & global Liquid Glass optical presets");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         auto* darkChk = new QCheckBox("Enable Dark Mode", p);
         darkChk->setChecked(prefs_->darkMode);
         connect(darkChk, &QCheckBox::toggled, this, [this](bool c) {
@@ -1858,7 +1881,9 @@ SettingsApp::SettingsApp(
 
     // 7. Lock & Security
     {
-        auto [p, l] = makePage("Lock & Security", "Screen lock and session access");
+        const auto page = makePage("Lock & Security", "Screen lock and session access");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         auto* lockBtn = new QPushButton("Lock Screen Now", p);
         connect(lockBtn, &QPushButton::clicked, this, [this]() {
             if (onLockScreen_) onLockScreen_();
@@ -1870,7 +1895,9 @@ SettingsApp::SettingsApp(
 
     // 8. Storage
     {
-        auto [p, l] = makePage("Storage", "Real Linux disk capacity on /");
+        const auto page = makePage("Storage", "Real Linux disk capacity on /");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         l->addWidget(new QLabel(QString("Root Filesystem (/): %1 GB used of %2 GB")
             .arg(tel.usedDiskGb, 0, 'f', 1).arg(tel.totalDiskGb, 0, 'f', 1), p));
         auto* bar = new QProgressBar(p);
@@ -1883,7 +1910,9 @@ SettingsApp::SettingsApp(
 
     // 9. Hardware & Drivers (real Linux input test + lsmod + xinput + lspci)
     {
-        auto [p, l] = makePage("Hardware & Drivers", "Live X11 mouse/keyboard test and active Debian kernel drivers");
+        const auto page = makePage("Hardware & Drivers", "Live X11 mouse/keyboard test and active Debian kernel drivers");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         inputPad_ = new QWidget(p);
         inputPad_->setFixedHeight(96);
         inputPad_->setFocusPolicy(Qt::ClickFocus);
@@ -1917,7 +1946,9 @@ SettingsApp::SettingsApp(
 
     // 10. System Monitor
     {
-        auto [p, l] = makePage("System Monitor", "Live /proc/stat CPU, /proc/meminfo RAM, and Linux process table");
+        const auto page = makePage("System Monitor", "Live /proc/stat CPU, /proc/meminfo RAM, and Linux process table");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         cpuVal_ = new QLabel(p);
         cpuBar_ = new QProgressBar(p);
         memVal_ = new QLabel(p);
@@ -1938,7 +1969,9 @@ SettingsApp::SettingsApp(
 
     // 11. APT Software
     {
-        auto [p, l] = makePage("APT Software", "Real Debian dpkg & apt-cache package center");
+        const auto page = makePage("APT Software", "Real Debian dpkg & apt-cache package center");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         auto* row = new QHBoxLayout();
         aptSearch_ = new QLineEdit(p);
         aptSearch_->setPlaceholderText("Search Debian packages (e.g. vlc, gimp, htop)...");
@@ -1959,8 +1992,9 @@ SettingsApp::SettingsApp(
             else proc.start("apt-cache", {"search", q});
             proc.waitForFinished(4000);
             const QStringList lines = QString::fromUtf8(proc.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
-            aptTable_->setRowCount(qMin(60, lines.size()));
-            for (int r = 0; r < qMin(60, lines.size()); ++r) {
+            const int rowCount = qMin(60, static_cast<int>(lines.size()));
+            aptTable_->setRowCount(rowCount);
+            for (int r = 0; r < rowCount; ++r) {
                 QStringList parts = lines[r].contains('\t') ? lines[r].split('\t') : lines[r].split(" - ");
                 aptTable_->setItem(r, 0, new QTableWidgetItem(parts.value(0)));
                 aptTable_->setItem(r, 1, new QTableWidgetItem(parts.size() > 2 ? parts.value(1) : "repo"));
@@ -1976,7 +2010,9 @@ SettingsApp::SettingsApp(
 
     // 12. General · About
     {
-        auto [p, l] = makePage(tel.prettyOs, "Native C++20 Qt6 Desktop · Real Debian Linux Kernel");
+        const auto page = makePage(tel.prettyOs, "Native C++20 Qt6 Desktop · Real Debian Linux Kernel");
+        QWidget* p = page.first;
+        QVBoxLayout* l = page.second;
         l->addWidget(new QLabel("Kernel: " + tel.kernel + " (" + tel.arch + ")", p));
         l->addWidget(new QLabel("CPU Cores: " + QString::number(tel.cpuCores), p));
         l->addWidget(new QLabel(QString("Memory: %1 GB").arg(tel.totalMemGb, 0, 'f', 1), p));
@@ -2070,7 +2106,7 @@ bool SettingsApp::eventFilter(QObject* watched, QEvent* event) {
         } else if (event->type() == QEvent::KeyPress) {
             auto* ke = static_cast<QKeyEvent*>(event);
             keyReadout_->setText(QString("Key pressed: %1 (code 0x%2)")
-                .arg(ke->text().isEmpty() ? "<special>" : ke->text())
+                .arg(ke->text().isEmpty() ? QString("<special>") : ke->text())
                 .arg(ke->key(), 0, 16));
             return true;
         }
