@@ -1,46 +1,119 @@
 #pragma once
 
+#include "DesktopState.h"
 #include "SysInfo.h"
-#include "Theme.h"
+#include "WallpaperRenderer.h"
 
-#include <QFileSystemModel>
+#include <QHash>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMainWindow>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QSocketNotifier>
+#include <QStackedWidget>
 #include <QTableWidget>
 #include <QTimer>
-#include <QTreeView>
+#include <QWidget>
 
 #include <functional>
 
 namespace chapri {
 
-class FilesWindow : public QMainWindow {
+class FilesApp : public QWidget {
     Q_OBJECT
 public:
-    explicit FilesWindow(
-        std::function<void(const QString&)> openInEditor,
-        std::function<void(const QString&)> openTerminalAt,
+    explicit FilesApp(
+        const QString& initialPath,
+        const DesktopCustomization* prefs,
+        QHash<QString, QStringList>* tagsStore,
+        std::function<void(const QString&)> onOpenFile,
+        std::function<void(const QString&)> onOpenTerminalAt,
+        std::function<void(const QString&)> onQuickLook,
+        std::function<void(const QString&)> onGetInfo,
+        std::function<void()> onTrashChanged,
         QWidget* parent = nullptr
     );
     void navigateTo(const QString& path);
+    void showTrash();
+    void refresh();
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    QFileSystemModel* model_ = nullptr;
-    QTreeView* tree_ = nullptr;
-    QLineEdit* pathEdit_ = nullptr;
-    std::function<void(const QString&)> openInEditor_;
-    std::function<void(const QString&)> openTerminalAt_;
+    enum class ViewMode { Icons, List, Columns, Gallery };
+    enum class SortKey { Name, Kind, Modified, Size };
+
+    void reloadListing();
+    void renderView();
+    QString currentSelectedPath() const;
+    void showContextMenuForPath(const QString& path, const QPoint& globalPos);
+
+    const DesktopCustomization* prefs_ = nullptr;
+    QHash<QString, QStringList>* tagsStore_ = nullptr;
+    std::function<void(const QString&)> onOpenFile_;
+    std::function<void(const QString&)> onOpenTerminalAt_;
+    std::function<void(const QString&)> onQuickLook_;
+    std::function<void(const QString&)> onGetInfo_;
+    std::function<void()> onTrashChanged_;
+
+    QString currentDir_;
+    bool viewingRecents_ = false;
+    bool viewingTrash_ = false;
+    bool viewingApps_ = false;
+    QString filterTag_;
+    QStringList history_;
+    int historyIndex_ = -1;
+    ViewMode viewMode_ = ViewMode::Icons;
+    SortKey sortKey_ = SortKey::Name;
+    bool sortAsc_ = true;
+
+    QList<QFileInfo> currentEntries_;
+    QLineEdit* searchEdit_ = nullptr;
+    QLabel* titleLabel_ = nullptr;
+    QLabel* pathLabel_ = nullptr;
+    QLabel* statusLabel_ = nullptr;
+    QPushButton* backBtn_ = nullptr;
+    QPushButton* fwdBtn_ = nullptr;
+    QPushButton* trashSidebarBtn_ = nullptr;
+    QStackedWidget* viewStack_ = nullptr;
+    QListWidget* iconList_ = nullptr;
+    QTableWidget* tableList_ = nullptr;
+    QWidget* galleryPane_ = nullptr;
+    QLabel* galleryPreview_ = nullptr;
+    QLabel* galleryMeta_ = nullptr;
+    QListWidget* galleryStrip_ = nullptr;
+    QString selectedPath_;
 };
 
-class TerminalWindow : public QMainWindow {
+class LiquidGlassStudioApp : public QWidget {
     Q_OBJECT
 public:
-    explicit TerminalWindow(const QString& startDir = QString(), QWidget* parent = nullptr);
-    ~TerminalWindow() override;
+    explicit LiquidGlassStudioApp(
+        DesktopCustomization* prefs,
+        WallpaperRenderer* wallpaperRenderer,
+        std::function<void()> onChanged,
+        QWidget* parent = nullptr
+    );
+    void refreshTheme();
+
+private:
+    class GlassStageWidget;
+    DesktopCustomization* prefs_ = nullptr;
+    WallpaperRenderer* wallpaperRenderer_ = nullptr;
+    std::function<void()> onChanged_;
+    GlassStageWidget* stage_ = nullptr;
+    QList<QPushButton*> presetBtns_;
+    QList<QLabel*> valLabels_;
+};
+
+class TerminalApp : public QWidget {
+    Q_OBJECT
+public:
+    explicit TerminalApp(const QString& startDir = QString(), QWidget* parent = nullptr);
+    ~TerminalApp() override;
 
 private slots:
     void onPtyReadable();
@@ -57,85 +130,165 @@ private:
     int childPid_ = -1;
 };
 
-class EditorWindow : public QMainWindow {
+class NotesApp : public QWidget {
     Q_OBJECT
 public:
-    explicit EditorWindow(const QString& filePath = QString(), QWidget* parent = nullptr);
+    explicit NotesApp(const QString& filePath = QString(), QWidget* parent = nullptr);
     void loadFile(const QString& path);
 
 private:
+    void refreshNotesList();
     void saveFile();
+    void createNewNote();
 
+    QListWidget* fileList_ = nullptr;
     QPlainTextEdit* editor_ = nullptr;
     QLabel* statusLabel_ = nullptr;
     QString currentPath_;
 };
 
-class MonitorWindow : public QMainWindow {
+class CalculatorApp : public QWidget {
     Q_OBJECT
 public:
-    explicit MonitorWindow(SysInfoReader* reader, QWidget* parent = nullptr);
+    explicit CalculatorApp(QWidget* parent = nullptr);
 
-private slots:
-    void refresh();
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    SysInfoReader* reader_ = nullptr;
-    QProgressBar* cpuBar_ = nullptr;
-    QProgressBar* memBar_ = nullptr;
-    QLabel* cpuValue_ = nullptr;
-    QLabel* memValue_ = nullptr;
-    QLabel* metaValue_ = nullptr;
-    QTableWidget* table_ = nullptr;
-    QTimer* timer_ = nullptr;
+    void pressDigit(const QString& d);
+    void pressDot();
+    void pressOp(const QString& op);
+    void pressEquals();
+    void pressClear();
+    void pressSign();
+    void pressPercent();
+    void updateDisplay();
+
+    QLabel* exprLabel_ = nullptr;
+    QLabel* mainLabel_ = nullptr;
+    QString current_ = "0";
+    double stored_ = 0.0;
+    QString pendingOp_;
+    bool resetNext_ = false;
 };
 
-class SoftwareWindow : public QMainWindow {
+class PhotosApp : public QWidget {
     Q_OBJECT
 public:
-    explicit SoftwareWindow(QWidget* parent = nullptr);
+    explicit PhotosApp(
+        const QString& initialPath,
+        DesktopCustomization* prefs,
+        WallpaperRenderer* wallpaperRenderer,
+        std::function<void()> onWallpaperChanged,
+        QWidget* parent = nullptr
+    );
+    void showImageFile(const QString& path);
 
 private:
-    void loadInstalledPackages();
-    void runAptSearch();
-    void installPackage(const QString& pkgName);
+    void loadGallery();
+    void selectEntry(int row);
 
-    QLineEdit* searchEdit_ = nullptr;
-    QTableWidget* table_ = nullptr;
-    QLabel* statusLabel_ = nullptr;
+    struct PhotoEntry {
+        QString title;
+        QString subtitle;
+        bool isProcedural = false;
+        WallpaperId wpId = WallpaperId::Crimson;
+        QString filePath;
+    };
+
+    DesktopCustomization* prefs_ = nullptr;
+    WallpaperRenderer* wallpaperRenderer_ = nullptr;
+    std::function<void()> onWallpaperChanged_;
+    QList<PhotoEntry> items_;
+    QListWidget* grid_ = nullptr;
+    QLabel* preview_ = nullptr;
+    QLabel* caption_ = nullptr;
+    int selectedIdx_ = 0;
 };
 
-class DriversWindow : public QMainWindow {
+class MusicApp : public QWidget {
     Q_OBJECT
 public:
-    explicit DriversWindow(SysInfoReader* reader, QWidget* parent = nullptr);
+    explicit MusicApp(QWidget* parent = nullptr);
+    ~MusicApp() override;
+
+private:
+    void togglePlay();
+    void stopAudio();
+    void selectTrack(int idx);
+
+    struct Track { QString title; QString artist; QString duration; QString filePath; int freq; };
+    QList<Track> tracks_;
+    int currentIdx_ = 0;
+    bool playing_ = false;
+    QLabel* titleLabel_ = nullptr;
+    QLabel* subLabel_ = nullptr;
+    QLabel* stateLabel_ = nullptr;
+    QPushButton* playBtn_ = nullptr;
+    QListWidget* list_ = nullptr;
+    qint64 playerPid_ = 0;
+};
+
+class MessagesApp : public QWidget {
+    Q_OBJECT
+public:
+    explicit MessagesApp(QWidget* parent = nullptr);
+};
+
+class MailApp : public QWidget {
+    Q_OBJECT
+public:
+    explicit MailApp(QWidget* parent = nullptr);
+};
+
+class SettingsApp : public QWidget {
+    Q_OBJECT
+public:
+    explicit SettingsApp(
+        const QString& initialSection,
+        SysInfoReader* reader,
+        DesktopCustomization* prefs,
+        WallpaperRenderer* wallpaperRenderer,
+        std::function<void()> onChanged,
+        std::function<void()> onLockScreen,
+        QWidget* parent = nullptr
+    );
+    void selectSection(const QString& id);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
-    void reloadHardwareTabs();
+    void refreshLiveSystemPanels();
 
     SysInfoReader* reader_ = nullptr;
+    DesktopCustomization* prefs_ = nullptr;
+    WallpaperRenderer* wallpaperRenderer_ = nullptr;
+    std::function<void()> onChanged_;
+    std::function<void()> onLockScreen_;
+
+    QLineEdit* sidebarSearch_ = nullptr;
+    QList<QPair<QString, QPushButton*>> navButtons_;
+    QHash<QString, int> sectionIndex_;
+    QStackedWidget* stack_ = nullptr;
+
+    // Hardware & Drivers + Monitor live views
     QWidget* inputPad_ = nullptr;
     QLabel* mouseReadout_ = nullptr;
     QLabel* keyReadout_ = nullptr;
     QPlainTextEdit* lsmodView_ = nullptr;
     QPlainTextEdit* xinputView_ = nullptr;
     QPlainTextEdit* pciView_ = nullptr;
-};
-
-class SettingsWindow : public QMainWindow {
-    Q_OBJECT
-public:
-    explicit SettingsWindow(
-        SysInfoReader* reader,
-        WallpaperMode currentWallpaper,
-        AccentTone currentAccent,
-        std::function<void(WallpaperMode)> onWallpaperChanged,
-        std::function<void(AccentTone)> onAccentChanged,
-        QWidget* parent = nullptr
-    );
+    QProgressBar* cpuBar_ = nullptr;
+    QProgressBar* memBar_ = nullptr;
+    QLabel* cpuVal_ = nullptr;
+    QLabel* memVal_ = nullptr;
+    QTableWidget* procTable_ = nullptr;
+    QTableWidget* aptTable_ = nullptr;
+    QLineEdit* aptSearch_ = nullptr;
+    QLabel* aptStatus_ = nullptr;
+    QTimer* liveTimer_ = nullptr;
 };
 
 } // namespace chapri

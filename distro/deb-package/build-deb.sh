@@ -33,7 +33,7 @@ Version: 1.0.0
 Section: x11
 Priority: optional
 Architecture: amd64
-Depends: libqt6widgets6, libqt6gui6, qt6-qpa-plugins, libxcb-cursor0, libxkbcommon-x11-0, libgl1, libx11-6, openbox, lightdm, xterm, x11-xserver-utils, xinput, pciutils, alsa-utils, fonts-inter, fonts-jetbrains-mono, xserver-xorg-core, xserver-xorg-input-libinput, xserver-xorg-input-evdev, xserver-xorg-video-vmware
+Depends: libqt6widgets6, libqt6gui6, libqt6svg6, qt6-qpa-plugins, libxcb-cursor0, libxkbcommon-x11-0, libgl1, libx11-6, openbox, lightdm, xterm, x11-xserver-utils, xinput, pciutils, alsa-utils, fonts-inter, fonts-jetbrains-mono, xserver-xorg-core, xserver-xorg-input-libinput, xserver-xorg-input-evdev, xserver-xorg-video-vmware, xdg-utils
 Recommends: chromium, calamares, virtualbox-guest-x11 | spice-vdagent
 Maintainer: Chapri OS Project <maintainers@chapri-os.org>
 Description: Chapri OS Native C++ Qt6 Debian Desktop Environment
@@ -111,8 +111,8 @@ cat << 'EOF' > "${PKG_ROOT}/etc/xdg/openbox/chapri-rc.xml"
     <firstdesk>1</firstdesk>
   </desktops>
   <margins>
-    <top>36</top>
-    <bottom>70</bottom>
+    <top>28</top>
+    <bottom>76</bottom>
     <left>0</left>
     <right>0</right>
   </margins>
@@ -127,7 +127,47 @@ if command -v VBoxClient-all >/dev/null 2>&1; then
   VBoxClient-all || true
 fi
 
-mkdir -p "${HOME}/Desktop" "${HOME}/Documents" "${HOME}/Workspace"
+mkdir -p \
+  "${HOME}/Desktop" \
+  "${HOME}/Desktop/Shader Sketches" \
+  "${HOME}/Documents" \
+  "${HOME}/Downloads" \
+  "${HOME}/Pictures" \
+  "${HOME}/Music" \
+  "${HOME}/Projects" \
+  "${HOME}/.local/share/Trash/files" \
+  "${HOME}/.local/share/Trash/info" \
+  "${HOME}/.config/chapri-os"
+
+if [ ! -f "${HOME}/Desktop/Shader Sketches/snell-refraction.glsl" ]; then
+  cat << 'GLSLEOF' > "${HOME}/Desktop/Shader Sketches/snell-refraction.glsl"
+// Signed Distance Field + Snell Meniscus Refraction
+float sdRoundedBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - (b - r);
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+vec2 computeRefraction(vec2 grad, float distIn, float bezel, float ior) {
+  float t = clamp(distIn / max(bezel, 1.0), 0.0, 1.0);
+  float meniscus = pow(1.0 - t, 1.85);
+  return -grad * meniscus * ior * bezel;
+}
+GLSLEOF
+fi
+
+if [ ! -f "${HOME}/Desktop/Welcome to Chapri OS.md" ]; then
+  cat << 'MDEOF' > "${HOME}/Desktop/Welcome to Chapri OS.md"
+# Chapri OS — Native C++20 Liquid Glass Linux Desktop
+
+Built natively in C++20 & Qt6 on Debian Linux (`chapri-shell`).
+
+## Desktop Features
+- **Free Icon Drag & Drop**: Drag icons anywhere on the desktop or onto the Dock Trash.
+- **Blue Box Marquee Selection**: Click and drag on empty desktop space to select multiple icons.
+- **Rich Right-Click Context Menus**: Create folders/documents, open Terminal here, sort/align, inspect metadata, or customize Liquid Glass.
+- **Liquid Glass Studio**: Drag the live Regular Glass pill and tune Refraction, Bezel Width, Chromatic Dispersion, and Blur in real time.
+MDEOF
+fi
 
 xsetroot -solid "#08090a" || true
 xset -dpms || true

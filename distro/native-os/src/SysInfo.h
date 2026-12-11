@@ -18,11 +18,17 @@ struct SystemTelemetry {
     int cpuCores = 1;
     double totalMemGb = 0.0;
     double usedMemGb = 0.0;
+    double totalDiskGb = 0.0;
+    double usedDiskGb = 0.0;
     QString kernel;
     QString arch;
     QString hostname;
+    QString username;
     QString uptime;
     QString osRelease;
+    QString prettyOs;
+    QString localIp;
+    QString wifiName;
 };
 
 class SysInfoReader {

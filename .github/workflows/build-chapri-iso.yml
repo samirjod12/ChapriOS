@@ -47,6 +47,7 @@ jobs:
                 cmake \
                 pkg-config \
                 qt6-base-dev \
+                qt6-svg-dev \
                 libx11-dev \
                 live-build \
                 debootstrap \

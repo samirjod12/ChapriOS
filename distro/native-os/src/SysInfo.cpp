@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QProcess>
+#include <QStorageInfo>
 #include <QTextStream>
 #include <QThread>
 
@@ -27,6 +28,9 @@ SystemTelemetry SysInfoReader::readTelemetry() {
         info.arch = QString::fromLocal8Bit(uts.machine);
         info.hostname = QString::fromLocal8Bit(uts.nodename);
     }
+
+    info.username = qEnvironmentVariable("USER", "chapri");
+    if (info.username.isEmpty()) info.username = "chapri";
 
     QFile statFile("/proc/stat");
     if (statFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -73,6 +77,14 @@ SystemTelemetry SysInfoReader::readTelemetry() {
         info.usedMemGb = static_cast<double>(memTotalKb > memAvailKb ? (memTotalKb - memAvailKb) : 0) / (1024.0 * 1024.0);
     }
 
+    QStorageInfo rootStorage = QStorageInfo::root();
+    if (rootStorage.isValid() && rootStorage.bytesTotal() > 0) {
+        const double gb = 1024.0 * 1024.0 * 1024.0;
+        info.totalDiskGb = static_cast<double>(rootStorage.bytesTotal()) / gb;
+        qint64 used = rootStorage.bytesTotal() - rootStorage.bytesAvailable();
+        info.usedDiskGb = static_cast<double>(used > 0 ? used : 0) / gb;
+    }
+
     QFile upFile("/proc/uptime");
     if (upFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         const double sec = QString::fromUtf8(upFile.readAll()).split(' ', Qt::SkipEmptyParts).value(0).toDouble();
@@ -81,10 +93,42 @@ SystemTelemetry SysInfoReader::readTelemetry() {
         info.uptime = QString("%1h %2m").arg(hrs).arg(mins % 60);
     }
 
+    info.prettyOs = "Chapri OS · Debian Linux";
     QFile osFile("/etc/os-release");
     if (osFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         info.osRelease = QString::fromUtf8(osFile.readAll()).trimmed();
+        for (const QString& ln : info.osRelease.split('\n')) {
+            if (ln.startsWith("PRETTY_NAME=")) {
+                QString v = ln.mid(12).trimmed();
+                v.remove('"');
+                if (!v.isEmpty()) info.prettyOs = v;
+            }
+        }
     }
+
+    {
+        QProcess ipProc;
+        ipProc.start("hostname", {"-I"});
+        if (ipProc.waitForFinished(400)) {
+            const QStringList ips = QString::fromUtf8(ipProc.readAllStandardOutput()).trimmed().split(' ', Qt::SkipEmptyParts);
+            for (const QString& ip : ips) {
+                if (ip.contains('.')) {
+                    info.localIp = ip;
+                    break;
+                }
+            }
+        }
+        QDir netDir("/sys/class/net");
+        for (const QString& ifName : netDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            if (ifName == "lo") continue;
+            if (QFileInfo::exists("/sys/class/net/" + ifName + "/wireless")) {
+                info.wifiName = "Wi-Fi (" + ifName + ")";
+                break;
+            }
+        }
+    }
+    if (info.localIp.isEmpty()) info.localIp = "127.0.0.1";
+    if (info.wifiName.isEmpty()) info.wifiName = "Wired / VirtIO Ethernet";
 
     return info;
 }
