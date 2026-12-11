@@ -231,7 +231,15 @@ protected:
         p.setPen(QPen(QColor(255, 255, 255, 215), 1.1));
         p.drawRoundedRect(rx - 20, 13, 18, 10, 2.5, 2.5);
         p.fillRect(rx - 2, 16, 2, 4, QColor(255, 255, 255, 200));
-        int batPct = reader_ ? qBound(10, reader_->batteryPercent(), 100) : 92;
+        int batPct = 92;
+        for (const char* pth : {"/sys/class/power_supply/BAT0/capacity", "/sys/class/power_supply/BAT1/capacity"}) {
+            QFile bf(pth);
+            if (bf.open(QIODevice::ReadOnly)) {
+                bool ok = false;
+                int v = QString::fromUtf8(bf.readAll()).trimmed().toInt(&ok);
+                if (ok) { batPct = qBound(1, v, 100); break; }
+            }
+        }
         p.fillRect(rx - 18, 15, qMax(2, (14 * batPct) / 100), 6, QColor(255, 255, 255, 230));
         rx -= 28;
 
@@ -1495,7 +1503,7 @@ void DesktopSurface::showDesktopContextMenu(const QPoint& globalPos, int iconIdx
         addClockMenuItems(&m);
         m.addSeparator();
         connect(m.addAction("Clock & Lock Screen Settings..."), &QAction::triggered, this, [this]() {
-            launchApp("settings", "lockscreen");
+            launchApp("settings", "privacy");
         });
         m.exec(globalPos);
         return;

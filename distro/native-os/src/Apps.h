@@ -4,6 +4,8 @@
 #include "SysInfo.h"
 #include "WallpaperRenderer.h"
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
@@ -260,12 +262,12 @@ private:
 
     const DesktopCustomization* prefs_ = nullptr;
     QTableWidget* internalDiskTable_ = nullptr;
-    class QComboBox* usbDriveCombo_ = nullptr;
-    class QCheckBox* showAllDrivesChk_ = nullptr;
+    QComboBox* usbDriveCombo_ = nullptr;
+    QCheckBox* showAllDrivesChk_ = nullptr;
     QLineEdit* hostEdit_ = nullptr;
     QLineEdit* userEdit_ = nullptr;
     QLineEdit* passEdit_ = nullptr;
-    class QCheckBox* deleteIsoChk_ = nullptr;
+    QCheckBox* deleteIsoChk_ = nullptr;
     QLineEdit* isoPathEdit_ = nullptr;
     QPushButton* browseIsoBtn_ = nullptr;
     QPushButton* installUsbBtn_ = nullptr;
