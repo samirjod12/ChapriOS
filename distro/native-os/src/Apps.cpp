@@ -960,10 +960,7 @@ void TerminalApp::startShell(const QString& startDir) {
         int flags = ::fcntl(masterFd_, F_GETFL, 0);
         if (flags >= 0) ::fcntl(masterFd_, F_SETFL, flags | O_NONBLOCK);
         notifier_ = new QSocketNotifier(masterFd_, QSocketNotifier::Read, this);
-        connect(notifier_,
-                qOverload<QSocketDescriptor, QSocketNotifier::Type>(&QSocketNotifier::activated),
-                this,
-                [this](QSocketDescriptor, QSocketNotifier::Type) { onPtyReadable(); });
+        connect(notifier_, &QSocketNotifier::activated, this, &TerminalApp::onPtyReadable);
     } else {
         output_->appendPlainText("Failed to open Linux PTY shell.");
     }
